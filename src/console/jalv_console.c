@@ -4,6 +4,8 @@
 #include "parse_command.h"
 
 #include "../any_value.h"
+#include "../automation.h"
+#include "../backend.h"
 #include "../control.h"
 #include "../frontend.h"
 #include "../jalv.h"
@@ -61,6 +63,10 @@ print_usage(const char* name, bool error)
           "Run an LV2 plugin as a Jack application.\n"
           "PLUGIN_STATE can be a plugin/preset URI, or a path.\n\n"
           "  -D          Preset loads set the controls they lack to the defaults\n"
+          "  --automation-fd FD     Timed automation area (tpi.h): an inherited fd\n"
+          "  --automation-shm NAME  Timed automation area: a POSIX shared memory object\n"
+          "  --automation-order     Register the order port automation_in (no data)\n"
+          "  --jack-metadata        Set JACK port metadata (order, pretty name, CV type)\n"
           "  -B DIRS     Load only these bundles (':'-separated), not LV2_PATH\n"
           "  -b BYTES    Buffer size for plugin <=> UI communication\n"
           "  -c SYM=VAL  Set control value (like \"vol=1.4\")\n"
@@ -214,6 +220,15 @@ parse_option(OptionsState* const state,
     opts->print_controls = true;
   } else if (opt[1] == 'U') {
     opts->ui_uri = jalv_strdup(parse_argument(state, argc, argv, 'U'));
+  } else if (!strcmp(opt, "--automation-order")) {
+    opts->automation_order = true;
+  } else if (!strcmp(opt, "--jack-metadata")) {
+    opts->jack_metadata = true;
+  } else if (!strcmp(opt, "--automation-fd")) {
+    opts->automation_fd = (int)strtol(parse_argument(state, argc, argv, 'a'), NULL, 10);
+  } else if (!strcmp(opt, "--automation-shm")) {
+    free(opts->automation_shm);
+    opts->automation_shm = jalv_strdup(parse_argument(state, argc, argv, 'a'));
   } else if (opt[1] == 'D') {
     opts->unset_default = true;
   } else if (opt[1] == 'B') {
@@ -563,6 +578,21 @@ jalv_frontend_run(Jalv* jalv)
 
   fprintf(stderr, "\n");
 
+  // Timed automation from an area the host made (--automation-fd / --automation-shm):
+  // prints "#AUT> ready ..." before the prompt
+  jalv_automation_open(jalv);
+
+  // The order port of the automation (--automation-order): "#AUT> order PORT"
+  if (jalv->opts.automation_order) {
+    const char* const order_port = jalv_backend_register_order_port(jalv->backend);
+    if (order_port) {
+      fprintf(stdout, "#AUT> order %s\n", order_port);
+    } else {
+      fprintf(stdout, "#AUT> error no order port\n");
+    }
+    fflush(stdout);
+  }
+
   jalv_activate(jalv);
 
   if (!run_custom_ui(jalv) && !jalv->opts.non_interactive) {
@@ -613,6 +643,8 @@ int
 jalv_frontend_close(Jalv* jalv)
 {
   jalv_deactivate(jalv);
+  // The process thread is gone: the automation area too
+  jalv_automation_close(jalv);
   jalv_close(jalv);
   return 0;
 }

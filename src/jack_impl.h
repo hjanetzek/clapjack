@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "urids.h"
 
+#include <jack/jack.h>
 #include <jack/types.h>
 #include <zix/sem.h>
 
@@ -24,6 +25,8 @@ struct JalvBackendImpl {
   ZixSem*          done;               ///< Shutdown semaphore
   jack_client_t*   client;             ///< Jack client
   bool             is_internal_client; ///< Running inside jackd
+  bool             metadata;           ///< Set port metadata (--jack-metadata)
+  jack_port_t*     order_port;         ///< automation_in (--automation-order)
 };
 
 JALV_END_DECLS

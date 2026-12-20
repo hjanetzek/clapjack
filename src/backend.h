@@ -61,6 +61,16 @@ jalv_backend_activate_port(JalvBackend* backend,
 void
 jalv_backend_recompute_latencies(JalvBackend* backend);
 
+/// Register the order port automation_in (zynthian's --automation-order): an
+/// input that carries no data; a writer of the automation area connected to it
+/// runs before this plugin. Returns its full name, or NULL.
+const char*
+jalv_backend_register_order_port(JalvBackend* backend);
+
+/// Set JACK port metadata (zynthian: only with --jack-metadata)
+void
+jalv_backend_set_metadata(JalvBackend* backend, bool metadata);
+
 JALV_END_DECLS
 
 #endif // JALV_BACKEND_H

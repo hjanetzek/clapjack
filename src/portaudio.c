@@ -289,3 +289,17 @@ jalv_backend_activate_port(JalvBackend* const ZIX_UNUSED(backend),
 void
 jalv_backend_recompute_latencies(JalvBackend* const ZIX_UNUSED(backend))
 {}
+
+void
+jalv_backend_set_metadata(JalvBackend* const backend, const bool metadata)
+{
+  (void)backend;
+  (void)metadata;
+}
+
+const char*
+jalv_backend_register_order_port(JalvBackend* const backend)
+{
+  (void)backend;
+  return NULL;
+}

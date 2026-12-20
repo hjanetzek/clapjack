@@ -63,7 +63,10 @@ typedef struct {
    somewhat insulated from the UI and to make references to it stand out in the
    code.
 */
+typedef struct JalvAutomationImpl JalvAutomation;
+
 typedef struct {
+  JalvAutomation*  automation;       ///< Timed automation (zynthian), or NULL
   LilvInstance*    instance;         ///< Plugin instance
   ZixRing*         ui_to_plugin;     ///< Messages from UI to plugin/process
   ZixRing*         plugin_to_ui;     ///< Messages from plugin/process to UI

@@ -127,3 +127,23 @@ test(
     dependencies: [zix_dep],
   ),
 )
+
+# zynthian: timed parameter input (src/tpi.h): rings and time mapping, plain C11
+foreach test_name : ['test_tpi_ring', 'test_tpi_time']
+  test(
+    test_name,
+    executable(
+      test_name,
+      files(test_name + '.c'),
+      # -iquote: src/features.h would shadow glibc's <features.h>
+      c_args: ['-std=c11', '-D_POSIX_C_SOURCE=200809L',
+               '-iquote', meson.project_source_root() / 'src'],
+      dependencies: [m_dep, thread_dep],
+    ),
+    suite: 'unit',
+    timeout: 120,
+  )
+endforeach
+
+# The test plugin of the timed automation, for the end-to-end test
+subdir('tpi-probe.lv2')

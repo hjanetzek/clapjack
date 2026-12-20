@@ -1149,6 +1149,7 @@ jalv_open(Jalv* const jalv, const char* const load_arg)
   }
 
   // Create Jack ports and connect plugin ports to buffers
+  jalv_backend_set_metadata(jalv->backend, jalv->opts.jack_metadata);
   for (uint32_t i = 0; i < jalv->num_ports; ++i) {
     jalv_backend_activate_port(jalv->backend, &jalv->process, i);
   }

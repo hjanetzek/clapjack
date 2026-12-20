@@ -3,6 +3,9 @@
 
 #include "backend.h"
 
+#include "automation.h"
+#include "tpi.h"
+
 #include "comm.h"
 #include "jack_impl.h"
 #include "jalv_config.h"
@@ -162,8 +165,15 @@ process_transport(JalvPosition* const    transport,
 }
 
 // Prepare a port before running the plugin for a block
+/// The automation's patch:Set events of this cycle (process thread)
+typedef struct {
+  const JalvAutomationEvent* events;
+  uint32_t                   n;
+} AutomationEvents;
+
 static void
 pre_process_port(JalvProcess* const         proc,
+                 const AutomationEvents*    aut,
                  const JalvURIDs* const     urids,
                  const TransportData* const xport,
                  JalvProcessPort* const     port,
@@ -183,14 +193,37 @@ pre_process_port(JalvProcess* const         proc,
       lv2_evbuf_write(&iter, 0, 0, pos->type, pos->size, LV2_ATOM_BODY(pos));
     }
 
+    // Automation events go to the control input, in time order with the MIDI events
+    const bool aut_port = index == proc->control_in && aut->n;
+    uint32_t   aut_i    = 0U;
+    uint8_t    aut_buf[JALV_AUTOMATION_ATOM_SIZE];
+
     if (port->sys_port) {
       // Write Jack MIDI input
       void* buf = jack_port_get_buffer(port->sys_port, nframes);
       for (uint32_t i = 0; i < jack_midi_get_event_count(buf); ++i) {
         jack_midi_event_t ev;
         jack_midi_event_get(&ev, buf, i);
+        for (; aut_port && aut_i < aut->n && aut->events[aut_i].frame <= ev.time;
+             ++aut_i) {
+          const LV2_Atom* const a =
+            jalv_automation_forge(proc, &aut->events[aut_i], aut_buf);
+          if (a) {
+            lv2_evbuf_write(&iter, aut->events[aut_i].frame, 0, a->type, a->size,
+                            LV2_ATOM_BODY_CONST(a));
+          }
+        }
         lv2_evbuf_write(
           &iter, ev.time, 0, urids->midi_MidiEvent, ev.size, ev.buffer);
+      }
+    }
+
+    for (; aut_port && aut_i < aut->n; ++aut_i) {
+      const LV2_Atom* const a =
+        jalv_automation_forge(proc, &aut->events[aut_i], aut_buf);
+      if (a) {
+        lv2_evbuf_write(&iter, aut->events[aut_i].frame, 0, a->type, a->size,
+                        LV2_ATOM_BODY_CONST(a));
       }
     }
   } else if (port->type == TYPE_EVENT) {
@@ -279,13 +312,40 @@ process_cb(const jack_nframes_t nframes, void* const data)
   process_transport(
     &proc->transport, &xport, &proc->forge, urids, backend->client, nframes);
 
+  // Timed automation: the records due in this cycle (control port values, and the
+  // properties' patch:Set events merged into the control input)
+  AutomationEvents aut = {NULL, 0U};
+  if (__atomic_load_n(&proc->automation, __ATOMIC_ACQUIRE)) {
+    jack_client_t* const client  = backend->client;
+    jack_nframes_t       f0      = 0;
+    jack_time_t          t0_jack = 0;
+    jack_time_t          t1_jack = 0;
+    float                period  = 0.0f;
+    // MONOTONIC - JACK clock, read together: JACK's clock is MONOTONIC_RAW with jackd2
+    const int64_t     mono_now = jalv_monotonic_us();
+    const jack_time_t jack_now = jack_get_time();
+    if (jack_get_cycle_times(client, &f0, &t0_jack, &t1_jack, &period)) {
+      // No cycle times (old JACK): the cycle start from the frames since it
+      f0      = jack_last_frame_time(client);
+      t0_jack = jack_now - (jack_time_t)((double)jack_frames_since_cycle_start(client) *
+                                         1e6 / backend->settings->sample_rate);
+    }
+    jalv_automation_run(proc, f0, tpi_jack_to_mono(t0_jack, mono_now, jack_now), nframes);
+    aut.events = jalv_automation_events(proc, &aut.n);
+  }
+
   // Prepare ports
   for (uint32_t p = 0; p < proc->num_ports; ++p) {
-    pre_process_port(proc, urids, &xport, &proc->ports[p], p, nframes);
+    pre_process_port(proc, &aut, urids, &xport, &proc->ports[p], p, nframes);
   }
 
   // Run plugin for this cycle
   const JalvProcessStatus pst = jalv_run(proc, nframes);
+
+  // Automated control ports follow in the UI
+  if (pst == JALV_PROCESS_SEND_UPDATES) {
+    jalv_automation_update_ui(proc);
+  }
 
   // Finish ports
   for (uint32_t p = 0; p < proc->num_ports; ++p) {
@@ -479,7 +539,7 @@ jalv_backend_activate_port(JalvBackend* const backend,
   case TYPE_CV:
     port->sys_port = jack_port_register(
       client, port->symbol, JACK_DEFAULT_AUDIO_TYPE, jack_flags, 0);
-    if (port->sys_port) {
+    if (port->sys_port && backend->metadata) {
       jack_set_property(client,
                         jack_port_uuid(port->sys_port),
                         "http://jackaudio.org/metadata/signal-type",
@@ -497,7 +557,9 @@ jalv_backend_activate_port(JalvBackend* const backend,
   }
 
 #if USE_JACK_METADATA
-  if (port->sys_port) {
+  // Only if asked for (--jack-metadata): jackd2 (1.9.22) notifies every client of each
+  // removed property, also closing ones; several jalvs closing at once then stall jackd
+  if (port->sys_port && backend->metadata) {
     // Set port order to index
     char index_str[16];
     snprintf(index_str, sizeof(index_str), "%u", port_index);
@@ -523,4 +585,35 @@ void
 jalv_backend_recompute_latencies(JalvBackend* const backend)
 {
   jack_recompute_total_latencies(backend->client);
+}
+
+void
+jalv_backend_set_metadata(JalvBackend* const backend, const bool metadata)
+{
+  backend->metadata = metadata;
+}
+
+const char*
+jalv_backend_register_order_port(JalvBackend* const backend)
+{
+  if (!backend || !backend->client) {
+    return NULL;
+  }
+  if (!backend->order_port) {
+    // An audio input (connections between audio ports order the graph on jackd2
+    // and PipeWire alike); the process callback never gets its buffer
+    backend->order_port = jack_port_register(
+      backend->client, "automation_in", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
+#if USE_JACK_METADATA
+    // Not audio: hosts that route audio by port leave it alone (with --jack-metadata)
+    if (backend->order_port && backend->metadata) {
+      jack_set_property(backend->client,
+                        jack_port_uuid(backend->order_port),
+                        "http://jackaudio.org/metadata/signal-type",
+                        "order",
+                        "text/plain");
+    }
+#endif
+  }
+  return backend->order_port ? jack_port_name(backend->order_port) : NULL;
 }

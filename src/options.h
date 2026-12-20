@@ -28,6 +28,10 @@ typedef struct {
   int      print_controls;  ///< Print control changes to stdout
   int      non_interactive; ///< Do not listen for commands on stdin
   char*    ui_uri;          ///< URI of UI to load
+  int      automation_fd;   ///< Timed automation area (tpi.h) as an inherited fd, 0: none
+  char*    automation_shm;  ///< Timed automation area as a POSIX shared memory name
+  int      automation_order; ///< Register the order port automation_in (no data)
+  int      jack_metadata;   ///< Set JACK port metadata (order, pretty name, CV type)
   int      unset_default;   ///< Preset loads set the controls the preset lacks to their defaults (-D)
   char*    bundles;         ///< Bundle directories to load instead of LV2_PATH (zynthian)
 } JalvOptions;

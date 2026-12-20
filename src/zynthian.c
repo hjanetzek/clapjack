@@ -4,6 +4,7 @@
 #include "zynthian.h"
 
 #include "any_value.h"
+#include "automation.h"
 #include "control.h"
 #include "jalv.h"
 #include "state.h"
@@ -76,6 +77,17 @@ zyn_control_changed(const Jalv* const jalv, const Control* const control)
   const bool is_monitor = !control->is_writable;
   if (is_monitor && !jalv->opts.print_controls) {
     return; // Output ports only with -p
+  }
+
+  if (control->type == PROPERTY && !is_string_type(jalv, control->value.type)) {
+    // Where a ramp of an automated property starts from
+    jalv_automation_plugin_value(
+      jalv, (uint32_t)index, (float)any_value_number(&control->value, &jalv->forge));
+  }
+
+  // An automated control's value is no news: no echo
+  if (jalv_automation_suppresses_echo(jalv, (uint32_t)index)) {
+    return;
   }
 
   if (!is_string_type(jalv, control->value.type)) {
@@ -232,7 +244,9 @@ zyn_process_command(Jalv* const jalv, const char* const line)
     return false;
   }
 
-  if (!strcmp(line, "controls")) {
+  if (jalv_automation_command(jalv, line)) {
+    // Timed automation: at/ramp/release, automation stats
+  } else if (!strcmp(line, "controls")) {
     zyn_print_controls(jalv, true, false);
   } else if (!strcmp(line, "monitors")) {
     zyn_print_controls(jalv, false, true);

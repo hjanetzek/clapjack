@@ -453,6 +453,7 @@ endif
 
 common_sources = files(
   'src/any_value.c',
+  'src/automation.c',
   'src/comm.c',
   'src/control.c',
   'src/dumper.c',
