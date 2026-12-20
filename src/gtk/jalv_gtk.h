@@ -25,6 +25,9 @@ typedef struct {
   GVariant*       remaining;
   unsigned        timer_id;
   bool            opened;
+  GtkWidget*      ui_box;         ///< Box for the plugin UI or the generic controls
+  bool            controls_built; ///< The generic controls are in ui_box
+  unsigned        stdin_watch;    ///< zynthian's commands on stdin
 } App;
 
 /// Widget(s) for a control port or parameter

@@ -311,6 +311,13 @@ jalv_send_to_plugin(void* const       jalv_handle,
     } else {
       const float value = *(const float*)buffer;
       st = jalv_write_control(proc->ui_to_plugin, port_index, value);
+
+      // The plugin UI changed a control: tell the frontend (zynthian follows)
+      Control* const control = get_port_control(&jalv->controls, port_index);
+      if (!st && control && !jalv->updating) {
+        any_value_set(&control->value, sizeof(float), jalv->forge.Float, &value);
+        jalv_frontend_control_changed(jalv, control);
+      }
     }
 
   } else if (protocol == jalv->urids.atom_eventTransfer) {

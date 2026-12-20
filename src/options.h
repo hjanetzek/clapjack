@@ -33,6 +33,7 @@ typedef struct {
   int      automation_order; ///< Register the order port automation_in (no data)
   int      jack_metadata;   ///< Set JACK port metadata (order, pretty name, CV type)
   int      unset_default;   ///< Preset loads set the controls the preset lacks to their defaults (-D)
+  int      hide_ui;         ///< GTK: start with the window hidden, closing hides it (-H)
   char*    bundles;         ///< Bundle directories to load instead of LV2_PATH (zynthian)
 } JalvOptions;
 

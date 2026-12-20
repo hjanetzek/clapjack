@@ -10,6 +10,8 @@
 #include "menu.h"
 
 #include "../any_value.h"
+#include "../automation.h"
+#include "../backend.h"
 #include "../control.h"
 #include "../frontend.h"
 #include "../jalv.h"
@@ -17,6 +19,7 @@
 #include "../options.h"
 #include "../query.h"
 #include "../types.h"
+#include "../zynthian.h"
 
 #include <lilv/lilv.h>
 #include <lv2/core/lv2.h>
@@ -55,6 +58,56 @@ setup_options(GApplication* const app, JalvOptions* const opts)
   g_set_application_name("Jalv");
 
   const GOptionEntry entries[] = {
+    {"bundles",
+     'B',
+     0,
+     G_OPTION_ARG_STRING,
+     &opts->bundles,
+     "Load only these bundles (':'-separated), not LV2_PATH",
+     "DIRS"},
+    {"set-unset-parameters-to-defaults",
+     'D',
+     0,
+     G_OPTION_ARG_NONE,
+     &opts->unset_default,
+     "Preset loads set the controls they lack to their defaults",
+     NULL},
+    {"hide-ui",
+     'H',
+     0,
+     G_OPTION_ARG_NONE,
+     &opts->hide_ui,
+     "Start with the window hidden; closing it hides it (commands: ui "
+     "show/hide/toggle)",
+     NULL},
+    {"automation-fd",
+     0,
+     0,
+     G_OPTION_ARG_INT,
+     &opts->automation_fd,
+     "Timed automation area (tpi.h): an inherited file descriptor",
+     "FD"},
+    {"automation-shm",
+     0,
+     0,
+     G_OPTION_ARG_STRING,
+     &opts->automation_shm,
+     "Timed automation area: a POSIX shared memory object",
+     "NAME"},
+    {"automation-order",
+     0,
+     0,
+     G_OPTION_ARG_NONE,
+     &opts->automation_order,
+     "Register the order port automation_in (no data)",
+     NULL},
+    {"jack-metadata",
+     0,
+     0,
+     G_OPTION_ARG_NONE,
+     &opts->jack_metadata,
+     "Set JACK port metadata (order, pretty name, CV signal type)",
+     NULL},
     {"buffer-size",
      'b',
      0,
@@ -176,6 +229,15 @@ log_sink(void* const        handle,
   GtkListStore* const store   = (GtkListStore*)handle;
   char* const         message = g_strdup_vprintf(fmt, args);
   log_viewer_append(store, level, message);
+
+  // zynthian reads the log too (the JACK name, errors)
+  fprintf(stderr,
+          "%s%s\n",
+          level == JALV_LOG_ERR       ? "error: "
+          : level == JALV_LOG_WARNING ? "warning: "
+          : level == JALV_LOG_DEBUG   ? "trace: "
+                                      : "",
+          message);
   g_free(message);
   return 0;
 }
@@ -285,6 +347,8 @@ void
 jalv_frontend_control_changed(const Jalv* const    jalv,
                               const Control* const control)
 {
+  zyn_control_changed(jalv, control);
+
   Controller* const controller = (Controller*)control->widget;
   if (!controller || !controller->control) {
     return;
@@ -383,6 +447,199 @@ jalv_frontend_scale_factor(const Jalv* ZIX_UNUSED(jalv))
   return (float)gdk_monitor_get_scale_factor(monitor);
 }
 
+//-----------------------------------------------------------------------------
+// zynthian: the window on demand (-H) and commands on stdin
+//-----------------------------------------------------------------------------
+
+static void
+report_ui_visible(const bool visible)
+{
+  fprintf(stdout, "#GUI> %s\n", visible ? "shown" : "hidden");
+  fflush(stdout);
+}
+
+/// Instantiate the plugin UI (or build the generic controls once) in the window
+static void
+build_ui(Jalv* const jalv)
+{
+  App* const       app    = (App*)jalv->app;
+  GtkWidget* const window = GTK_WIDGET(app->window);
+  GtkWidget* const ui_box = app->ui_box;
+  GtkWidget* const vbox   = gtk_widget_get_parent(ui_box);
+
+  // Attempt to instantiate custom UI if necessary
+  if (jalv->ui && !jalv->opts.generic_ui) {
+    jalv_instantiate_ui(jalv, jalv_frontend_ui_type(), ui_box);
+  }
+
+  if (jalv->ui_instance) {
+    GtkWidget* widget = (GtkWidget*)suil_instance_get_widget(jalv->ui_instance);
+
+    gtk_container_add(GTK_CONTAINER(ui_box), widget);
+    gtk_window_set_resizable(GTK_WINDOW(window),
+                             jalv_ui_is_resizable(jalv->world, jalv->ui));
+    gtk_widget_show_all(vbox);
+    gtk_widget_grab_focus(widget);
+  } else if (!app->controls_built) {
+    app->controls_built   = true;
+    GtkWidget* controls   = build_control_widget(jalv, window);
+    GtkWidget* scroll_win = gtk_scrolled_window_new(NULL, NULL);
+    gtk_container_add(GTK_CONTAINER(scroll_win), controls);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll_win),
+                                   GTK_POLICY_AUTOMATIC,
+                                   GTK_POLICY_AUTOMATIC);
+    gtk_container_add(GTK_CONTAINER(ui_box), scroll_win);
+    gtk_widget_set_margin_top(controls, 8);
+    gtk_widget_set_margin_bottom(controls, 8);
+    gtk_widget_show_all(vbox);
+
+    GtkRequisition controls_size = {0, 0};
+    GtkRequisition box_size      = {0, 0};
+    gtk_widget_get_preferred_size(GTK_WIDGET(controls), NULL, &controls_size);
+    gtk_widget_get_preferred_size(GTK_WIDGET(vbox), NULL, &box_size);
+
+    const int controls_width =
+      MAX(MAX(box_size.width, controls_size.width) + 24, 640);
+    const int controls_height = box_size.height + controls_size.height;
+
+    GdkDisplay* const gdisplay = gdk_display_get_default();
+    GdkMonitor* const monitor  = gdk_display_get_monitor(gdisplay, 0);
+
+    GdkRectangle     monitor_geometry = {0, 0, 0, 0};
+    static const int pad              = 24;
+    gdk_monitor_get_workarea(monitor, &monitor_geometry);
+    gtk_window_set_default_size(
+      GTK_WINDOW(window),
+      MIN(monitor_geometry.width - pad, controls_width),
+      MIN(monitor_geometry.height - pad, controls_height));
+  }
+}
+
+/// Send the input control values to a newly instantiated plugin UI
+static void
+send_values_to_ui(Jalv* const jalv)
+{
+  if (!jalv->ui_instance) {
+    return;
+  }
+  for (uint32_t i = 0U; i < jalv->num_ports; ++i) {
+    const JalvProcessPort* const port = &jalv->process.ports[i];
+    if (port->type == TYPE_CONTROL) {
+      const float value = jalv->process.controls_buf[i];
+      suil_instance_port_event(jalv->ui_instance, i, sizeof(float), 0, &value);
+    }
+  }
+}
+
+/// Free the plugin UI (with -H, when the window is hidden): a hidden UI keeps
+/// its timers and repaints going (JUCE UIs: a fifth of a core each on an
+/// aarch64 board). The plugin keeps running; the UI is instantiated again with
+/// the current values when the window is shown
+static void
+free_plugin_ui(Jalv* const jalv)
+{
+  if (jalv->ui_instance) {
+    suil_instance_free(jalv->ui_instance); // Destroys the UI's widget too
+    jalv->ui_instance = NULL;
+    suil_host_free(jalv->ui_host);
+    jalv->ui_host = NULL;
+  }
+}
+
+static void
+hide_window(Jalv* const jalv)
+{
+  App* const app = (App*)jalv->app;
+  gtk_widget_hide(GTK_WIDGET(app->window));
+  if (jalv->opts.hide_ui) {
+    free_plugin_ui(jalv);
+  }
+  report_ui_visible(false);
+}
+
+static void
+show_window(Jalv* const jalv)
+{
+  App* const app = (App*)jalv->app;
+  if (!jalv->ui_instance) {
+    build_ui(jalv);
+    send_values_to_ui(jalv);
+    zyn_muted = true; // The values are no news for zynthian
+    jalv_refresh_ui(jalv); // Generic controls, and a patch:Get for properties
+    zyn_muted = false;
+  }
+  gtk_window_present(app->window);
+  report_ui_visible(true);
+}
+
+/// Show (1), hide (0) or toggle (-1) the window
+static void
+show_ui(Jalv* const jalv, const int show)
+{
+  App* const app     = (App*)jalv->app;
+  const bool visible = gtk_widget_get_visible(GTK_WIDGET(app->window));
+  const bool want    = show < 0 ? !visible : show != 0;
+  if (want) {
+    show_window(jalv);
+  } else {
+    hide_window(jalv);
+  }
+}
+
+// With -H, closing the window only hides it (the plugin keeps running)
+static gboolean
+on_window_delete(GtkWidget* const widget, GdkEvent* const event, gpointer data)
+{
+  (void)widget;
+  (void)event;
+
+  Jalv* const jalv = (Jalv*)data;
+  if (!jalv->opts.hide_ui) {
+    return FALSE;
+  }
+  hide_window(jalv);
+  return TRUE;
+}
+
+/// The GTK frontend's commands: ui show|hide|toggle, and quit
+static bool
+gtk_command(Jalv* const jalv, const char* const line)
+{
+  if (!strcmp(line, "ui show")) {
+    show_ui(jalv, 1);
+  } else if (!strcmp(line, "ui hide")) {
+    show_ui(jalv, 0);
+  } else if (!strcmp(line, "ui toggle")) {
+    show_ui(jalv, -1);
+  } else {
+    fprintf(stderr, "error: invalid command (try `help')\n");
+  }
+  return false;
+}
+
+/// zynthian's commands on stdin, in the GTK main loop
+static gboolean
+on_stdin(GIOChannel* const source, const GIOCondition condition, gpointer data)
+{
+  (void)source;
+
+  Jalv* const jalv = (Jalv*)data;
+  App* const  app  = (App*)jalv->app;
+  if (condition & G_IO_IN) {
+    if (zyn_read_commands(jalv, STDIN_FILENO) && !zyn_stdin_ended) {
+      g_application_quit(G_APPLICATION(app->application)); // quit
+    }
+  } else if (condition & (G_IO_HUP | G_IO_ERR)) {
+    zyn_stdin_ended = true;
+  }
+
+  if (zyn_stdin_ended) {
+    app->stdin_watch = 0U;
+    return G_SOURCE_REMOVE; // The plugin keeps running
+  }
+  return G_SOURCE_CONTINUE;
+}
+
 static void
 on_application_startup(GtkApplication* const application, void* const data)
 {
@@ -419,8 +676,23 @@ on_application_shutdown(GtkApplication* const application, void* const data)
     free(jalv->controls.controls[i]->widget); // free Controller
   }
 
+  if (app->stdin_watch) {
+    g_source_remove(app->stdin_watch);
+    app->stdin_watch = 0U;
+  }
+
+  // zynthian: main() ends with zyn_quick_exit() (audio, plugin, worker); the
+  // plugin UI goes with its window
   if (app->opened) {
-    jalv_close(jalv);
+#if USE_SUIL
+    if (jalv->ui_instance) {
+      suil_instance_free(jalv->ui_instance);
+      jalv->ui_instance = NULL;
+    }
+#endif
+    if (jalv->process.run_state == JALV_RUNNING) {
+      jalv_deactivate(jalv);
+    }
   }
 
   if (app->remaining) {
@@ -516,58 +788,47 @@ on_application_activate(GtkApplication* const application, void* const data)
   gtk_box_pack_start(GTK_BOX(vbox), ui_box, TRUE, TRUE, 0);
   gtk_widget_show(ui_box);
   gtk_widget_show(vbox);
-
-  // Attempt to instantiate custom UI if necessary
-  if (jalv->ui && !jalv->opts.generic_ui) {
-    jalv_instantiate_ui(jalv, jalv_frontend_ui_type(), ui_box);
-  }
+  app->ui_box = ui_box;
 
   jalv->features.request_value.request = on_request_value;
 
-  if (jalv->ui_instance) {
-    GtkWidget* widget = (GtkWidget*)suil_instance_get_widget(jalv->ui_instance);
+  // zynthian: with -H, closing the window only hides it
+  g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete), jalv);
 
-    gtk_container_add(GTK_CONTAINER(ui_box), widget);
-    gtk_window_set_resizable(GTK_WINDOW(window),
-                             jalv_ui_is_resizable(jalv->world, jalv->ui));
-    gtk_widget_show_all(vbox);
-    gtk_widget_grab_focus(widget);
-  } else {
-    GtkWidget* controls   = build_control_widget(jalv, window);
-    GtkWidget* scroll_win = gtk_scrolled_window_new(NULL, NULL);
-    gtk_container_add(GTK_CONTAINER(scroll_win), controls);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll_win),
-                                   GTK_POLICY_AUTOMATIC,
-                                   GTK_POLICY_AUTOMATIC);
-    gtk_container_add(GTK_CONTAINER(ui_box), scroll_win);
-    gtk_widget_set_margin_top(controls, 8);
-    gtk_widget_set_margin_bottom(controls, 8);
-    gtk_widget_show_all(vbox);
+  // zynthian: timed automation, as the console
+  jalv_automation_open(jalv);
+  if (jalv->opts.automation_order) {
+    const char* const order_port =
+      jalv_backend_register_order_port(jalv->backend);
+    if (order_port) {
+      fprintf(stdout, "#AUT> order %s\n", order_port);
+    } else {
+      fprintf(stdout, "#AUT> error no order port\n");
+    }
+    fflush(stdout);
+  }
 
-    GtkRequisition controls_size = {0, 0};
-    GtkRequisition box_size      = {0, 0};
-    gtk_widget_get_preferred_size(GTK_WIDGET(controls), NULL, &controls_size);
-    gtk_widget_get_preferred_size(GTK_WIDGET(vbox), NULL, &box_size);
-
-    const int controls_width =
-      MAX(MAX(box_size.width, controls_size.width) + 24, 640);
-    const int controls_height = box_size.height + controls_size.height;
-
-    GdkDisplay* const gdisplay = gdk_display_get_default();
-    GdkMonitor* const monitor  = gdk_display_get_monitor(gdisplay, 0);
-
-    GdkRectangle     monitor_geometry = {0, 0, 0, 0};
-    static const int pad              = 24;
-    gdk_monitor_get_workarea(monitor, &monitor_geometry);
-    gtk_window_set_default_size(
-      GTK_WINDOW(window),
-      MIN(monitor_geometry.width - pad, controls_width),
-      MIN(monitor_geometry.height - pad, controls_height));
+  // With -H the plugin UI is instantiated when the window is first shown
+  if (!jalv->opts.hide_ui) {
+    build_ui(jalv);
   }
 
   jalv_activate(jalv);
   jalv_refresh_ui(jalv);
-  gtk_window_present(GTK_WINDOW(window));
+
+  // zynthian: the initial values, the prompt line and commands on stdin
+  zyn_fallback = gtk_command;
+  zyn_print_prompt(jalv);
+  GIOChannel* const channel = g_io_channel_unix_new(STDIN_FILENO);
+  app->stdin_watch =
+    g_io_add_watch(channel, G_IO_IN | G_IO_HUP | G_IO_ERR, on_stdin, jalv);
+  g_io_channel_unref(channel);
+
+  if (jalv->opts.hide_ui) {
+    report_ui_visible(false);
+  } else {
+    gtk_window_present(GTK_WINDOW(window));
+  }
 }
 
 static gint
@@ -633,9 +894,11 @@ jalv_frontend_run(Jalv* jalv)
 int
 jalv_frontend_close(Jalv* jalv)
 {
+  // Called from jalv_update() when done, and by main() after the application
+  // ended: quit only (main() ends with zyn_quick_exit(), App stays allocated)
   App* const app = (App*)jalv->app;
-
-  g_application_quit(G_APPLICATION(app->application));
-  free(jalv->app);
+  if (app) {
+    g_application_quit(G_APPLICATION(app->application));
+  }
   return 0;
 }

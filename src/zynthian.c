@@ -24,6 +24,7 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,8 @@
 static int   last_index = -1;
 
 ZynCommandHandler zyn_fallback = NULL;
+bool              zyn_muted       = false;
+bool              zyn_stdin_ended = false;
 
 /// #CTR>/#MON> lines printed for changes
 unsigned zyn_n_changes = 0U;
@@ -81,7 +84,7 @@ void
 zyn_control_changed(const Jalv* const jalv, const Control* const control)
 {
   const int index = control_index(jalv, control);
-  if (index < 0) {
+  if (index < 0 || zyn_muted) {
     return;
   }
 
@@ -199,6 +202,12 @@ set_control(Jalv* const jalv, Control* const control, const char* const text)
   if (control->type == PORT || type == forge->Float || !type) {
     const float fval = (float)value;
     jalv_set_control(jalv, control, sizeof(fval), forge->Float, &fval);
+    if (control->type == PORT) {
+      // The plugin UI and the generic controls follow (no #CTR> echo)
+      zyn_muted = true;
+      jalv_host_port_event(jalv, control->id.index, fval);
+      zyn_muted = false;
+    }
   } else if (type == forge->Double) {
     jalv_set_control(jalv, control, sizeof(value), type, &value);
   } else if (type == forge->Int || type == forge->Bool) {
@@ -556,6 +565,31 @@ zyn_process_command(Jalv* const jalv, const char* const line)
   return false;
 }
 
+void
+zyn_print_prompt(Jalv* const jalv)
+{
+  // The initial port values (from the plugin's default state, in the ring)
+  jalv_update(jalv);
+
+  // The properties' initial values: the plugin's answer to the patch:Get at
+  // the start (at most 100 ms)
+  bool has_properties = false;
+  for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
+    has_properties |= jalv->controls.controls[i]->type == PROPERTY;
+  }
+  if (has_properties && jalv->process.control_in != UINT32_MAX) {
+    const unsigned n0 = zyn_n_changes;
+    for (unsigned i = 0U; i < 20U && zyn_n_changes == n0; ++i) {
+      const struct timespec delay = {0, 5000000};
+      nanosleep(&delay, NULL);
+      jalv_update(jalv);
+    }
+  }
+
+  fprintf(stdout, "> \n");
+  fflush(stdout);
+}
+
 bool
 zyn_read_commands(Jalv* const jalv, const int fd)
 {
@@ -564,6 +598,7 @@ zyn_read_commands(Jalv* const jalv, const int fd)
 
   const ssize_t r = read(fd, buf + len, sizeof(buf) - 1U - len);
   if (r == 0) {
+    zyn_stdin_ended = true;
     return true; // End of stdin
   }
   if (r < 0) {

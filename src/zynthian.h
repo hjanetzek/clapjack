@@ -39,6 +39,17 @@ extern ZynCommandHandler zyn_fallback;
 bool
 zyn_process_command(Jalv* jalv, const char* line);
 
+/// No #CTR>/#MON> lines while set (a frontend refreshing its widgets)
+extern bool zyn_muted;
+
+/// Whether zyn_read_commands() found the end of stdin
+extern bool zyn_stdin_ended;
+
+/// Print the initial values (ports; properties: up to 100 ms for the plugin's
+/// answer), then the prompt line "> " (once, after the start)
+void
+zyn_print_prompt(Jalv* jalv);
+
 /// Read what stdin has (non-blocking) and run the complete lines.
 /// Returns true for "quit" or the end of stdin.
 bool

@@ -610,25 +610,9 @@ jalv_frontend_run(Jalv* jalv)
 
   zyn_fallback = console_command;
   if (!run_custom_ui(jalv) && !jalv->opts.non_interactive) {
-    // zynthian: the properties' initial values (the plugin's answer to the patch:Get
-    // at the start) before the prompt, as the ports' (at most 100 ms)
-    jalv_update(jalv); // The initial port values (from the plugin's default state)
-    bool has_properties = false;
-    for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
-      has_properties |= jalv->controls.controls[i]->type == PROPERTY;
-    }
-    if (has_properties && jalv->process.control_in != UINT32_MAX) {
-      const unsigned n0 = zyn_n_changes;
-      for (unsigned i = 0U; i < 20U && zyn_n_changes == n0; ++i) {
-        const struct timespec delay = {0, 5000000};
-        nanosleep(&delay, NULL);
-        jalv_update(jalv);
-      }
-    }
-
-    // zynthian: one prompt line, then whole lines from stdin (all that is there per wakeup)
-    fprintf(stdout, "> \n");
-    fflush(stdout);
+    // zynthian: the initial values, one prompt line, then whole lines from
+    // stdin (all that is there per wakeup)
+    zyn_print_prompt(jalv);
 
     bool quit = jalv_update(jalv) < 0;
     while (!quit && zix_sem_try_wait(&jalv->done)) {
