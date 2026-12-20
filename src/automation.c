@@ -53,7 +53,8 @@ typedef struct {
   bool     is_prop;   ///< A property (patch:Set), else a control port
   uint32_t port;      ///< The port index (a control port)
   LV2_URID property;  ///< The property (a property)
-  float    plugin;    ///< Properties: the value last reported by the plugin (main thread)
+  float    plugin;    ///< Properties: the value last reported by the plugin (main thread;
+                      ///< the process thread at a RELEASE: what it sent)
 } Target;
 
 struct JalvAutomationImpl {
@@ -314,7 +315,12 @@ current_value(const JalvAutomation* const aut, const Target* const t, const int6
   if (!t->is_prop) {
     return aut->controls_buf[t->port];
   }
-  return t->sent_valid ? t->sent : t->plugin;
+  if (t->sent_valid) {
+    return t->sent;
+  }
+  float plugin = 0.0f;
+  __atomic_load(&t->plugin, &plugin, __ATOMIC_RELAXED); // (the main thread writes it)
+  return plugin;
 }
 
 /// A control port's value to the frontend, as the echo of automation (no #CTR>)
@@ -396,6 +402,13 @@ apply_record(JalvAutomation* const  aut,
       t->released = !is_prop;
     }
     __atomic_store_n(&t->active, false, __ATOMIC_RELAXED);
+    if (is_prop && t->sent_valid) {
+      // Released: from now on the property is the plugin's (a set, a preset, the
+      // plugin UI change it and the plugin reports it), and the next ramp starts
+      // from what it reported last, not from the last automated value
+      __atomic_store(&t->plugin, &t->sent, __ATOMIC_RELAXED);
+      t->sent_valid = false;
+    }
     // The plugin's echoes of the last automated value come in this block or the
     // next one (the process thread marks them as it forwards them)
     t->hold_until = aut->abs_f0 + 2 * (int64_t)nframes;
@@ -561,7 +574,8 @@ jalv_automation_plugin_value(const Jalv* const jalv,
 {
   JalvAutomation* const aut = get_automation(jalv);
   if (aut && control_index < aut->n_targets) {
-    aut->targets[control_index].plugin = value;
+    float v = value;
+    __atomic_store(&aut->targets[control_index].plugin, &v, __ATOMIC_RELAXED);
   }
 }
 

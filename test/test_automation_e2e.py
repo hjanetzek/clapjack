@@ -409,6 +409,23 @@ def run(args):
                  not leaks, f"{len(leaks)} lines in {args.leak_repeat} releases {leaks[:4]}")
     checks.check("after a timed RELEASE a plain set of the property echoes #CTR>",
                  not unreported, str(unreported))
+    # A ramp after the RELEASE and the set starts from the value set, not from the last
+    # automated one
+    G = rec.frame_now() + lead // 2
+    dur = 200000
+    n_dur = dur * rate / 1e6
+    area.write(0, [(TPI_RAMP, TPI_FRAMES, PARAM, 100.0, 0, G, dur)])
+    time.sleep((G - rec.frame_now()) / rate + dur / 1e6 + 0.1)
+    area.write(0, [(TPI_RELEASE, TPI_ASAP, PARAM, 0.0, 0, 0, 0)])
+    worst = None
+    for f0, n, c0, p0 in rec.block_starts(G + rec.client.blocksize + 1, G + int(n_dur)):
+        expect = v + (100.0 - v) * (f0 - G) / n_dur
+        worst = max(worst or 0.0, abs(p0 - expect))
+    # (a block's step allowed: a cycle jalv misses under load shows the block before's value;
+    # the stale start is hundreds off)
+    step = (100.0 - v) * rec.client.blocksize / n_dur
+    checks.check("a ramp after a RELEASE and a set starts from the value set",
+                 worst is not None and worst < step + 0.01, f"worst {worst} (a block's step {step:.3f})")
 
     # 5. The command line front end: "at @F set", "ramp ... at", "release"
     F = rec.frame_now() + lead
