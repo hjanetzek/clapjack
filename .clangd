@@ -1,0 +1,22 @@
+# clangd for editors without a compile_commands.json (zynthian): the include
+# paths of the dependencies, and only bug-finding checks (upstream's
+# .clang-tidy enables "*" for its CI; clangd's config wins in the editor only)
+CompileFlags:
+  Add: [-I/usr/include/lilv-0, -I/usr/include/serd-0, -I/usr/include/sord-0,
+        -I/usr/include/sratom-0, -I/usr/include/suil-0, -I/usr/include/zix-0,
+        -Isrc, -Itest, -D_GNU_SOURCE]
+Diagnostics:
+  UnusedIncludes: None
+  ClangTidy:
+    Remove: ["*"]
+    Add: [bugprone-*, clang-analyzer-*]
+---
+If:
+  PathMatch: .*\.(c|h)
+CompileFlags:
+  Add: [-xc, -std=gnu11]
+---
+If:
+  PathMatch: .*\.(cpp|hpp)
+CompileFlags:
+  Add: [-xc++, -std=c++17]
