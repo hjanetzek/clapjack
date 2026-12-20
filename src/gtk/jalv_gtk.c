@@ -612,7 +612,7 @@ gtk_command(Jalv* const jalv, const char* const line)
   } else if (!strcmp(line, "ui toggle")) {
     show_ui(jalv, -1);
   } else {
-    fprintf(stderr, "error: invalid command (try `help')\n");
+    fprintf(stderr, "error: invalid command\n");
   }
   return false;
 }
@@ -814,7 +814,12 @@ on_application_activate(GtkApplication* const application, void* const data)
   }
 
   jalv_activate(jalv);
-  jalv_refresh_ui(jalv);
+  if (!jalv->opts.hide_ui) {
+    // The widgets' values (the window shows them; with -H show_window() does)
+    zyn_muted = true; // zynthian's from the ring (zyn_print_prompt())
+    jalv_refresh_ui(jalv);
+    zyn_muted = false;
+  }
 
   // zynthian: the initial values, the prompt line and commands on stdin
   zyn_fallback = gtk_command;

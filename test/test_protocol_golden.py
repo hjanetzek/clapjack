@@ -12,6 +12,7 @@ zynthian's zynthian_engine_jalv relies on.
 
   python3 test/test_protocol_golden.py --jalv build/jalv            # check
   python3 test/test_protocol_golden.py --jalv build/jalv --update   # rewrite
+  python3 test/test_protocol_golden.py --jalv build/jalv.gtk3 --gtk  # the same with jalv.gtk3 -H
 
 Plugins that aren't installed are skipped (eg-*: the lv2 package's examples;
 MiMi-d: mimid-lv2). Needs a JACK server.
@@ -121,6 +122,8 @@ def main():
     parser.add_argument("--update", action="store_true", help="write the golden files")
     parser.add_argument("--settle", type=float, default=0.4, help="seconds per command")
     parser.add_argument("--out", help="also write the outputs into this directory")
+    parser.add_argument("--gtk", action="store_true",
+                        help="JALV is jalv.gtk3: run it with -H -m (needs a display), without its #GUI> lines")
     args = parser.parse_args()
 
     failed = 0
@@ -128,7 +131,11 @@ def main():
         if not plugin_installed(uri):
             print(f"skip {name}: {uri} not installed")
             continue
-        output = run_case(args.jalv, uri, jalv_args, commands, args.settle)
+        output = run_case(args.jalv, uri, (["-H", "-m"] if args.gtk else []) + jalv_args,
+                          commands, args.settle)
+        if output is not None and args.gtk:
+            output = "".join(line for line in output.splitlines(True)
+                             if not line.startswith("#GUI>"))
         if output is None:
             print(f"FAIL {name}: no prompt")
             failed += 1
