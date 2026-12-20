@@ -539,6 +539,7 @@ static void
 free_plugin_ui(Jalv* const jalv)
 {
   if (jalv->ui_instance) {
+    __atomic_store_n(&jalv->process.ui_wants_midi, false, __ATOMIC_RELAXED);
     suil_instance_free(jalv->ui_instance); // Destroys the UI's widget too
     jalv->ui_instance = NULL;
     suil_host_free(jalv->ui_host);

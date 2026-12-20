@@ -448,6 +448,8 @@ jalv_instantiate_ui(Jalv* jalv, const char* native_ui_type, void* parent)
                       bundle_path,
                       binary_path,
                       ui_features);
+  __atomic_store_n(
+    &jalv->process.ui_wants_midi, jalv->ui_instance != NULL, __ATOMIC_RELAXED);
 
   lilv_free(binary_path);
   lilv_free(bundle_path);
