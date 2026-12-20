@@ -471,6 +471,7 @@ common_sources = files(
   'src/symap.c',
   'src/urids.c',
   'src/worker.c',
+  'src/zynthian.c',
 )
 
 sources = backend_sources + common_sources

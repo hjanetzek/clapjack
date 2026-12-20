@@ -28,6 +28,8 @@ typedef struct {
   int      print_controls;  ///< Print control changes to stdout
   int      non_interactive; ///< Do not listen for commands on stdin
   char*    ui_uri;          ///< URI of UI to load
+  int      unset_default;   ///< Preset loads set the controls the preset lacks to their defaults (-D)
+  char*    bundles;         ///< Bundle directories to load instead of LV2_PATH (zynthian)
 } JalvOptions;
 
 JALV_END_DECLS

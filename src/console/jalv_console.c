@@ -12,6 +12,7 @@
 #include "../state.h"
 #include "../string_utils.h"
 #include "../types.h"
+#include "../zynthian.h"
 
 #include <lilv/lilv.h>
 #include <lv2/atom/forge.h>
@@ -59,6 +60,8 @@ print_usage(const char* name, bool error)
   fprintf(os,
           "Run an LV2 plugin as a Jack application.\n"
           "PLUGIN_STATE can be a plugin/preset URI, or a path.\n\n"
+          "  -D          Preset loads set the controls they lack to the defaults\n"
+          "  -B DIRS     Load only these bundles (':'-separated), not LV2_PATH\n"
           "  -b BYTES    Buffer size for plugin <=> UI communication\n"
           "  -c SYM=VAL  Set control value (like \"vol=1.4\")\n"
           "  -d          Dump plugin <=> UI communication\n"
@@ -121,9 +124,11 @@ print_control_value(const LV2_Atom_Forge* const forge,
 }
 
 void
-jalv_frontend_control_changed(const Jalv* const    ZIX_UNUSED(jalv),
-                              const Control* const ZIX_UNUSED(control))
-{}
+jalv_frontend_control_changed(const Jalv* const    jalv,
+                              const Control* const control)
+{
+  zyn_control_changed(jalv, control);
+}
 
 static int
 check_argument(OptionsState* const state,
@@ -209,6 +214,11 @@ parse_option(OptionsState* const state,
     opts->print_controls = true;
   } else if (opt[1] == 'U') {
     opts->ui_uri = jalv_strdup(parse_argument(state, argc, argv, 'U'));
+  } else if (opt[1] == 'D') {
+    opts->unset_default = true;
+  } else if (opt[1] == 'B') {
+    free(opts->bundles);
+    opts->bundles = jalv_strdup(parse_argument(state, argc, argv, 'B'));
   } else if (opt[1] == 'b') {
     opts->ring_size =
       parse_int_argument(state, argc, argv, 'b', 2U, 2147483648U);
@@ -537,11 +547,11 @@ jalv_frontend_select_plugin(LilvWorld* const world)
   return NULL;
 }
 
-static void
-print_prompt(FILE* const out)
+/// Upstream's commands (quit, help...) for lines zynthian's protocol doesn't know
+static bool
+console_command(Jalv* const jalv, const char* const line)
 {
-  fprintf(out, "> ");
-  fflush(out);
+  return process_command(jalv, line) == COMMAND_QUIT;
 }
 
 int
@@ -552,43 +562,44 @@ jalv_frontend_run(Jalv* jalv)
   }
 
   fprintf(stderr, "\n");
+
   jalv_activate(jalv);
 
   if (!run_custom_ui(jalv) && !jalv->opts.non_interactive) {
-    print_prompt(stdout);
+    // zynthian: the properties' initial values (the plugin's answer to the patch:Get
+    // at the start) before the prompt, as the ports' (at most 100 ms)
+    jalv_update(jalv); // The initial port values (from the plugin's default state)
+    bool has_properties = false;
+    for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
+      has_properties |= jalv->controls.controls[i]->type == PROPERTY;
+    }
+    if (has_properties && jalv->process.control_in != UINT32_MAX) {
+      const unsigned n0 = zyn_n_changes;
+      for (unsigned i = 0U; i < 20U && zyn_n_changes == n0; ++i) {
+        const struct timespec delay = {0, 5000000};
+        nanosleep(&delay, NULL);
+        jalv_update(jalv);
+      }
+    }
 
-    CommandStatus st = (jalv_update(jalv) < 0) ? COMMAND_QUIT : COMMAND_SUCCESS;
+    zyn_fallback = console_command;
 
-    size_t len        = 0;
-    char   line[1024] = {0};
-    while (st != COMMAND_QUIT && zix_sem_try_wait(&jalv->done)) {
-#if USE_POLL
+    // zynthian: one prompt line, then whole lines from stdin (all that is there per wakeup)
+    fprintf(stdout, "> \n");
+    fflush(stdout);
+
+    bool quit = jalv_update(jalv) < 0;
+    while (!quit && zix_sem_try_wait(&jalv->done)) {
       struct pollfd fds[1] = {{STDIN_FILENO, POLLIN, 0}};
       const int     rc     = poll(fds, 1, 1000 / CONSOLE_REFRESH_RATE);
       if (rc < 0) {
-        st = COMMAND_QUIT;
+        quit = true;
       } else if (rc == 1) {
-        const ssize_t n = read(STDIN_FILENO, line + len, 1);
-        if (n == 1) {
-          if (line[len] == '\n') {
-            line[len] = '\0';
-            st        = process_command(jalv, line);
-            len       = 0;
-            print_prompt(stdout);
-          } else {
-            ++len;
-          }
-        }
+        quit = zyn_read_commands(jalv, STDIN_FILENO);
       }
-#else
-      (void)len;
-      print_prompt(stdout);
-      st = fgets(line, sizeof(line), stdin) ? process_command(jalv, line)
-                                            : COMMAND_QUIT;
-#endif
 
-      if (st != COMMAND_QUIT) {
-        jalv_update(jalv);
+      if (!quit) {
+        quit = jalv_update(jalv) < 0;
       }
     }
   } else {

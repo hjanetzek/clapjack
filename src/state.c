@@ -129,6 +129,9 @@ set_port_value(const char* port_symbol,
   Jalv* const           jalv = (Jalv*)user_data;
   JalvProcess* const    proc = &jalv->process;
   const JalvPort* const port = jalv_port_by_symbol(jalv, port_symbol);
+  if (port && jalv->restore_set) {
+    jalv->restore_set[port->index] = true;
+  }
   if (!port) {
     jalv_log(
       &jalv->log, JALV_LOG_ERR, "Preset port `%s' is missing", port_symbol);
@@ -210,8 +213,32 @@ jalv_apply_state(Jalv* jalv, const LilvState* state)
     NULL,
   };
 
+  // zynthian's -D: the input control ports the state lacks go to their defaults
+  if (jalv->opts.unset_default) {
+    jalv->restore_set = (bool*)calloc(jalv->num_ports, sizeof(bool));
+  }
+
   lilv_state_restore(
     state, proc->instance, set_port_value, jalv, 0, state_features);
+
+  if (jalv->restore_set) {
+    for (uint32_t i = 0U; i < jalv->num_ports; ++i) {
+      const JalvProcessPort* const pport = &proc->ports[i];
+      if (jalv->restore_set[i] || pport->type != TYPE_CONTROL ||
+          pport->flow != FLOW_INPUT) {
+        continue;
+      }
+      LilvNode* def = NULL;
+      lilv_port_get_range(jalv->plugin, jalv->ports[i].lilv_port, &def, NULL, NULL);
+      if (def) {
+        const float value = lilv_node_as_float(def);
+        set_port_value(pport->symbol, jalv, &value, sizeof(value), jalv->forge.Float);
+        lilv_node_free(def);
+      }
+    }
+    free(jalv->restore_set);
+    jalv->restore_set = NULL;
+  }
 
   if (jalv->process.control_in != UINT32_MAX) {
     const JalvMessageHeader state_msg = {STATE_REQUEST, 0U};

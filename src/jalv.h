@@ -71,6 +71,7 @@ struct JalvImpl {
   size_t              ui_msg_size;  ///< Maximum size of a single message
   uint32_t            num_ports;    ///< Total number of ports on the plugin
   bool                safe_restore; ///< Plugin restore() is thread-safe
+  bool*               restore_set;  ///< Ports a state restore set (zynthian's -D)
   bool                updating;     ///< True if the UI is being updated
   JalvFeatures        features;
   const LV2_Feature** feature_list;

@@ -909,6 +909,38 @@ is_pow2(const uint32_t i)
   return (i && !(i & (i - 1)));
 }
 
+/// Load the bundles in a ':'-separated list of directories (zynthian's -B),
+/// return true if the plugin is among them
+static bool
+jalv_load_bundles(LilvWorld* world, const char* dirs, const char* plugin_uri)
+{
+  for (const char* d = dirs; *d;) {
+    const size_t len = strcspn(d, ":");
+    if (len) {
+      // A bundle URI ends with '/', like those lilv_world_load_all() makes
+      char* const path = (char*)calloc(len + 2, 1);
+      memcpy(path, d, len);
+      if (path[len - 1] != '/') {
+        path[len] = '/';
+      }
+      LilvNode* const bundle = lilv_new_file_uri(world, NULL, path);
+      lilv_world_load_bundle(world, bundle);
+      lilv_node_free(bundle);
+      free(path);
+    }
+    d += len + (d[len] == ':');
+  }
+  lilv_world_load_specifications(world);
+  lilv_world_load_plugin_classes(world);
+
+  LilvNode* const   uri    = lilv_new_uri(world, plugin_uri);
+  const LilvPlugin* plugin =
+    uri ? lilv_plugins_get_by_uri(lilv_world_get_all_plugins(world), uri)
+        : NULL;
+  lilv_node_free(uri);
+  return plugin != NULL;
+}
+
 int
 jalv_open(Jalv* const jalv, const char* const load_arg)
 {
@@ -921,9 +953,18 @@ jalv_open(Jalv* const jalv, const char* const load_arg)
   settings->ui_scale_factor  = jalv->opts.scale_factor;
 
   // Load the LV2 world
-  LilvWorld* const world = lilv_world_new();
+  LilvWorld* world = lilv_world_new();
   lilv_world_set_option(world, LILV_OPTION_OBJECT_INDEX, NULL);
-  lilv_world_load_all(world);
+  if (!jalv->opts.bundles || !load_arg ||
+      !jalv_load_bundles(world, jalv->opts.bundles, load_arg)) {
+    if (jalv->opts.bundles) {
+      fprintf(stderr, "warning: plugin not in -B bundles, loading all\n");
+      lilv_world_free(world);
+      world = lilv_world_new();
+      lilv_world_set_option(world, LILV_OPTION_OBJECT_INDEX, NULL);
+    }
+    lilv_world_load_all(world);
+  }
 
   jalv->world       = world;
   jalv->mapper      = jalv_mapper_new();
