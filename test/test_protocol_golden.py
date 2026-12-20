@@ -20,12 +20,17 @@ MiMi-d: mimid-lv2). Needs a JACK server.
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
 
 MIMID_PRESET = "file:///usr/lib/lv2/MiMi-d.presets.lv2/Bowed_Strings_S.ttl"
+
+# eg-params-grow: a path longer than a pointer (a file that exists), the state directory
+GROW_PATH = "/usr/lib/lv2/eg-params.lv2/params.so"
+GROW_STATE = "/tmp/jalv-golden-grow-state"
 
 CASES = [
     # Ports only
@@ -36,6 +41,13 @@ CASES = [
     ("eg-params", "http://lv2plug.in/plugins/eg-params", [],
      ["controls", "monitors", "set 0 1", "set int 9", "float=0.25", "set double 2.5",
       "set path /tmp/golden.wav", "set string hello", "controls"]),
+    # Property values growing from inline (at most a pointer's size) to
+    # allocated ones, also through a state load: jalv crashed (any_value_set())
+    ("eg-params-grow", "http://lv2plug.in/plugins/eg-params", [],
+     ["set path _", f"set path {GROW_PATH}", "set string hello",
+      "set string a string longer than a pointer", "set path 1234567", "controls",
+      f"set path {GROW_PATH}", f"save state {GROW_STATE}", "set path _",
+      f"load state {GROW_STATE}", "sleep", "controls"]),
     # Event ports and no controls
     ("eg-fifths", "http://lv2plug.in/plugins/eg-fifths", [], ["controls", "monitors"]),
     # Audio/MIDI ports before the control ports, presets, -D
@@ -97,15 +109,22 @@ def run_case(jalv, uri, args, commands, settle):
             time.sleep(settle)
             continue
         out.append(f"=== {command}")
-        proc.stdin.write(command + "\n")
-        proc.stdin.flush()
+        try:
+            proc.stdin.write(command + "\n")
+            proc.stdin.flush()
+        except BrokenPipeError:
+            break  # jalv ended (crashed): its exit status ends the output
         time.sleep(settle)
         with lock:
             out += lines
             lines.clear()
 
-    proc.stdin.write("quit\n")
-    proc.stdin.flush()
+    try:
+        proc.stdin.write("quit\n")
+        proc.stdin.flush()
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass
     try:
         proc.wait(5)
     except subprocess.TimeoutExpired:
@@ -127,6 +146,7 @@ def main():
     args = parser.parse_args()
 
     failed = 0
+    shutil.rmtree(GROW_STATE, ignore_errors=True)
     for name, uri, jalv_args, commands in CASES:
         if not plugin_installed(uri):
             print(f"skip {name}: {uri} not installed")
@@ -166,6 +186,7 @@ def main():
             import difflib
             sys.stdout.writelines(difflib.unified_diff(
                 golden.splitlines(True), output.splitlines(True), "golden", "output"))
+    shutil.rmtree(GROW_STATE, ignore_errors=True)
     print("PASS" if not failed else f"FAIL ({failed})")
     return 1 if failed else 0
 

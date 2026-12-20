@@ -1,0 +1,49 @@
+#CTR> 0#bool=0.000000
+#CTR> 1#double=0.000000
+#CTR> 2#float=0.123400
+#CTR> 3#int=0.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/usr/lib/lv2/eg-params.lv2/params.ttl
+#CTR> 6#spring=0.000000
+#CTR> 7#string=Hello, world
+> 
+=== set path _
+=== set path /usr/lib/lv2/eg-params.lv2/params.so
+=== set string hello
+=== set string a string longer than a pointer
+=== set path 1234567
+=== controls
+#CTR> 0#bool=0.000000
+#CTR> 1#double=0.000000
+#CTR> 2#float=0.123400
+#CTR> 3#int=0.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=1234567
+#CTR> 6#spring=0.000000
+#CTR> 7#string=a string longer than a pointer
+bypass=0
+=== set path /usr/lib/lv2/eg-params.lv2/params.so
+=== save state /tmp/jalv-golden-grow-state
+#STA> saved /tmp/jalv-golden-grow-state
+=== set path _
+=== load state /tmp/jalv-golden-grow-state
+#STA> loaded /tmp/jalv-golden-grow-state/state.ttl
+#CTR> 0#bool=0.000000
+#CTR> 1#double=0.000000
+#CTR> 2#float=0.123400
+#CTR> 3#int=0.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/tmp/jalv-golden-grow-state/params.so
+#CTR> 6#spring=0.000000
+#CTR> 7#string=a string longer than a pointer
+=== controls
+#CTR> 0#bool=0.000000
+#CTR> 1#double=0.000000
+#CTR> 2#float=0.123400
+#CTR> 3#int=0.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/tmp/jalv-golden-grow-state/params.so
+#CTR> 6#spring=0.000000
+#CTR> 7#string=a string longer than a pointer
+bypass=0
+=== exit 0
