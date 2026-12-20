@@ -78,6 +78,7 @@ typedef struct {
   JalvAutomation*  automation;       ///< Timed automation (zynthian), or NULL
   int              bypass;           ///< Soft bypass (zynthian): JalvBypassState
   bool             ui_wants_midi;    ///< A plugin UI exists: forward MIDI output to it
+  bool             ui_shows_controls; ///< zynthian: a window shows the controls (GTK)
   LilvInstance*    instance;         ///< Plugin instance
   ZixRing*         ui_to_plugin;     ///< Messages from UI to plugin/process
   ZixRing*         plugin_to_ui;     ///< Messages from plugin/process to UI

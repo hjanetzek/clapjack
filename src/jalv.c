@@ -555,7 +555,8 @@ static int
 update_error(Jalv* const jalv, const char* const message)
 {
   jalv_log(&jalv->log, JALV_LOG_ERR, "%s", message);
-  jalv->updating = false;
+  jalv->automated_echo = false;
+  jalv->updating       = false;
   return 1;
 }
 
@@ -590,10 +591,16 @@ jalv_update(Jalv* jalv)
       return update_error(jalv, "Failed to read message from process ring\n");
     }
 
-    if (header.type == CONTROL_PORT_CHANGE) {
+    // zynthian: the echoes of automated values go to the UI, but aren't reported
+    jalv->automated_echo = header.type == AUTOMATED_CONTROL_CHANGE ||
+                           header.type == AUTOMATED_EVENT_TRANSFER;
+
+    if (header.type == CONTROL_PORT_CHANGE ||
+        header.type == AUTOMATED_CONTROL_CHANGE) {
       const JalvControlChange* const msg = (const JalvControlChange*)body;
       ui_port_event(jalv, msg->port_index, sizeof(float), 0, &msg->value);
-    } else if (header.type == EVENT_TRANSFER) {
+    } else if (header.type == EVENT_TRANSFER ||
+               header.type == AUTOMATED_EVENT_TRANSFER) {
       const JalvEventTransfer* const msg = (const JalvEventTransfer*)body;
       jalv_dump_atom(jalv->dumper, stdout, "Plugin => UI", &msg->atom, 35);
       ui_port_event(jalv,
@@ -608,7 +615,8 @@ jalv_update(Jalv* jalv)
     }
   }
 
-  jalv->updating = false;
+  jalv->automated_echo = false;
+  jalv->updating       = false;
   return 1;
 }
 

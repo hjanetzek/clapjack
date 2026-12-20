@@ -295,10 +295,11 @@ post_process_output_port(JalvProcess* const     proc,
       }
 
       // Forward event to UI (MIDI only to a plugin UI: without one nobody
-      // reads it, and a MIDI-heavy plugin would fill the ring)
+      // reads it, and a MIDI-heavy plugin would fill the ring); the echoes of
+      // automated values marked as such
       if (type != urids->midi_MidiEvent ||
           __atomic_load_n(&proc->ui_wants_midi, __ATOMIC_RELAXED)) {
-        jalv_write_event(proc->plugin_to_ui, index, size, type, body);
+        jalv_automation_write_event(proc, index, size, type, body);
       }
     }
   } else if (send_updates && port->type == TYPE_CONTROL) {

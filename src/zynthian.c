@@ -81,11 +81,37 @@ print_line(const Jalv* const    jalv,
   }
 }
 
+/// A control's line with its current value: an automated port's from the
+/// process (its values reach control->value only while a UI shows them)
+static void
+print_current_line(const Jalv* const    jalv,
+                   const char* const    prefix,
+                   const int            index,
+                   const Control* const control)
+{
+  if (control->type != PORT || !jalv_automation_drives(jalv, (uint32_t)index)) {
+    print_line(jalv, prefix, index, control);
+    return;
+  }
+  fprintf(stdout,
+          "%s %d#%s=%f\n",
+          prefix,
+          index,
+          lilv_node_as_string(control->symbol),
+          (double)jalv->process.controls_buf[control->id.index]);
+}
+
 void
 zyn_control_changed(const Jalv* const jalv, const Control* const control)
 {
   const int index = control_index(jalv, control);
   if (index < 0 || zyn_muted) {
+    return;
+  }
+
+  // The echo of an automated value is no news (the process thread decided it
+  // when the plugin sent it)
+  if (jalv->automated_echo) {
     return;
   }
 
@@ -98,11 +124,6 @@ zyn_control_changed(const Jalv* const jalv, const Control* const control)
     // Where a ramp of an automated property starts from
     jalv_automation_plugin_value(
       jalv, (uint32_t)index, (float)any_value_number(&control->value, &jalv->forge));
-  }
-
-  // An automated control's value is no news: no echo
-  if (jalv_automation_suppresses_echo(jalv, (uint32_t)index)) {
-    return;
   }
 
   if (!is_string_type(jalv, control->value.type)) {
@@ -154,9 +175,9 @@ zyn_print_controls(const Jalv* const jalv,
   for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
     const Control* const control = jalv->controls.controls[i];
     if (control->is_writable && writable) {
-      print_line(jalv, "#CTR>", (int)i, control);
+      print_current_line(jalv, "#CTR>", (int)i, control);
     } else if (control->is_readable && readable) {
-      print_line(jalv, "#MON>", (int)i, control);
+      print_current_line(jalv, "#MON>", (int)i, control);
     }
   }
   if (writable) {

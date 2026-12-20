@@ -73,6 +73,7 @@ struct JalvImpl {
   bool                safe_restore; ///< Plugin restore() is thread-safe
   bool*               restore_set;  ///< Ports a state restore set (zynthian's -D)
   bool                updating;     ///< True if the UI is being updated
+  bool                automated_echo; ///< zynthian: the message read echoes automation
   JalvFeatures        features;
   const LV2_Feature** feature_list;
 };

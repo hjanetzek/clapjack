@@ -552,6 +552,7 @@ hide_window(Jalv* const jalv)
 {
   App* const app = (App*)jalv->app;
   gtk_widget_hide(GTK_WIDGET(app->window));
+  __atomic_store_n(&jalv->process.ui_shows_controls, false, __ATOMIC_RELAXED);
   if (jalv->opts.hide_ui) {
     free_plugin_ui(jalv);
   }
@@ -569,6 +570,7 @@ show_window(Jalv* const jalv)
     jalv_refresh_ui(jalv); // Generic controls, and a patch:Get for properties
     zyn_muted = false;
   }
+  __atomic_store_n(&jalv->process.ui_shows_controls, true, __ATOMIC_RELAXED);
   gtk_window_present(app->window);
   report_ui_visible(true);
 }
@@ -837,6 +839,7 @@ on_application_activate(GtkApplication* const application, void* const data)
   if (jalv->opts.hide_ui) {
     report_ui_visible(false);
   } else {
+    __atomic_store_n(&jalv->process.ui_shows_controls, true, __ATOMIC_RELAXED);
     gtk_window_present(GTK_WINDOW(window));
   }
 }

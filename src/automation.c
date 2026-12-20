@@ -14,6 +14,7 @@
 
 #include "lv2/atom/atom.h"
 #include "lv2/atom/forge.h"
+#include "lv2/atom/util.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -38,13 +39,14 @@
 typedef struct {
   int64_t a0;         ///< Segment start (absolute frame)
   int64_t a1;         ///< Segment end (absolute frame; a SET: a1 = a0)
-  int64_t hold_until; ///< Echoes suppressed until this absolute frame
+  int64_t hold_until; ///< Echoes not reported until this absolute frame
   float   v0;         ///< Value at a0
   float   v1;         ///< Value from a1 on
   float   sent;       ///< Properties: the value last sent as patch:Set
-  bool    active;     ///< Has a segment (automated)
+  bool    active;     ///< Has a segment (automated; read by the main thread too)
   bool    log;        ///< Geometric ramp
   bool    sent_valid; ///< sent is set
+  bool    released;   ///< Ports: released in this cycle (its value goes to the frontend)
   // What the target is (made in the main thread when the area is attached: the
   // process thread doesn't see the controls)
   bool     valid;     ///< A writable control port or numeric property
@@ -315,6 +317,22 @@ current_value(const JalvAutomation* const aut, const Target* const t, const int6
   return t->sent_valid ? t->sent : t->plugin;
 }
 
+/// A control port's value to the frontend, as the echo of automation (no #CTR>)
+static void
+write_automated_control(JalvProcess* const proc,
+                        const uint32_t     port,
+                        const float        value)
+{
+  typedef struct {
+    JalvMessageHeader message;
+    JalvControlChange control;
+  } Message;
+
+  const Message msg = {{AUTOMATED_CONTROL_CHANGE, sizeof(JalvControlChange)},
+                       {port, value}};
+  zix_ring_write(proc->plugin_to_ui, &msg, sizeof(msg));
+}
+
 static void
 add_event(JalvAutomation* const aut,
           const uint32_t        frame,
@@ -355,8 +373,8 @@ apply_record(JalvAutomation* const  aut,
       t->v0 = t->v1 = ev->value;
       t->a0 = t->a1 = at;
     }
-    t->log    = (ev->flags & TPI_LOG) != 0;
-    t->active = true;
+    t->log = (ev->flags & TPI_LOG) != 0;
+    __atomic_store_n(&t->active, true, __ATOMIC_RELAXED);
     if (t->a1 == t->a0) {
       // A step: a property's patch:Set at its frame, a port's value in this block
       // (from its start: the block its time falls in)
@@ -375,9 +393,11 @@ apply_record(JalvAutomation* const  aut,
     if (t->active) {
       t->v0 = t->v1 = current_value(aut, t, at);
       t->a0 = t->a1 = at;
+      t->released = !is_prop;
     }
-    t->active = false;
-    // Echoes of the last automated value still come: one more block without them
+    __atomic_store_n(&t->active, false, __ATOMIC_RELAXED);
+    // The plugin's echoes of the last automated value come in this block or the
+    // next one (the process thread marks them as it forwards them)
     t->hold_until = aut->abs_f0 + 2 * (int64_t)nframes;
     break;
   default:
@@ -424,6 +444,20 @@ sort_events(JalvAutomation* const aut)
       aut->events[j] = aut->events[j - 1U];
     }
     aut->events[j] = ev;
+  }
+}
+
+/// The value a released control port keeps, to the frontend (without a UI it got
+/// no automated values): an AUTOMATED_CONTROL_CHANGE, not reported (#CTR>)
+static void
+report_released_ports(JalvProcess* const proc, JalvAutomation* const aut)
+{
+  for (uint32_t i = 0U; i < aut->n_targets; ++i) {
+    Target* const t = &aut->targets[i];
+    if (t->released) {
+      t->released = false;
+      write_automated_control(proc, t->port, aut->controls_buf[t->port]);
+    }
   }
 }
 
@@ -487,6 +521,7 @@ jalv_automation_run(JalvProcess* const proc,
   }
 
   sort_events(aut);
+  report_released_ports(proc, aut);
 }
 
 const JalvAutomationEvent*
@@ -530,30 +565,96 @@ jalv_automation_plugin_value(const Jalv* const jalv,
   }
 }
 
-bool
-jalv_automation_suppresses_echo(const Jalv* const jalv, const uint32_t control_index)
+/// Whether a value of the target now is the echo of an automated one (process thread)
+static bool
+echoes_automation(const JalvAutomation* const aut, const Target* const t)
 {
-  const JalvAutomation* const aut = get_automation(jalv);
-  if (!aut || control_index >= aut->n_targets) {
-    return false;
-  }
-  const Target* const t = &aut->targets[control_index];
   return t->active || aut->abs_f0 < t->hold_until;
+}
+
+/// The automated property a patch:Set of the plugin is about, or NULL
+static const Target*
+patch_set_target(const JalvAutomation* const aut,
+                 const LV2_URID              type,
+                 const uint32_t              size,
+                 const void* const           body)
+{
+  if (type != aut->forge.Object || size < sizeof(LV2_Atom_Object_Body)) {
+    return NULL;
+  }
+  const LV2_Atom_Object_Body* const obj = (const LV2_Atom_Object_Body*)body;
+  if (obj->otype != aut->patch_Set) {
+    return NULL;
+  }
+
+  LV2_URID property = 0U;
+  LV2_ATOM_OBJECT_BODY_FOREACH (obj, size, prop) {
+    if (prop->key == aut->patch_property && prop->value.type == aut->forge.URID) {
+      property = ((const LV2_Atom_URID*)&prop->value)->body;
+      break;
+    }
+  }
+  if (!property) {
+    return NULL;
+  }
+  for (uint32_t i = 0U; i < aut->n_targets; ++i) {
+    const Target* const t = &aut->targets[i];
+    if (t->is_prop && t->property == property) {
+      return t;
+    }
+  }
+  return NULL;
+}
+
+ZixStatus
+jalv_automation_write_event(JalvProcess* const proc,
+                            const uint32_t     port_index,
+                            const uint32_t     size,
+                            const LV2_URID     type,
+                            const void* const  body)
+{
+  const JalvAutomation* const aut = proc_automation(proc);
+  const Target* const t = aut ? patch_set_target(aut, type, size, body) : NULL;
+  if (!t || !echoes_automation(aut, t)) {
+    return jalv_write_event(proc->plugin_to_ui, port_index, size, type, body);
+  }
+
+  typedef struct {
+    JalvMessageHeader message;
+    JalvEventTransfer event;
+  } Header;
+
+  const Header header = {
+    {AUTOMATED_EVENT_TRANSFER, (uint32_t)sizeof(JalvEventTransfer) + size},
+    {port_index, {size, type}}};
+
+  return jalv_write_split_message(
+    proc->plugin_to_ui, &header, sizeof(header), body, size);
 }
 
 void
 jalv_automation_update_ui(JalvProcess* const proc)
 {
   const JalvAutomation* const aut = proc_automation(proc);
-  if (!aut) {
-    return;
+  if (!aut || !(__atomic_load_n(&proc->ui_wants_midi, __ATOMIC_RELAXED) ||
+                __atomic_load_n(&proc->ui_shows_controls, __ATOMIC_RELAXED))) {
+    return; // Without a UI nobody shows them (and the console doesn't print them)
   }
+
   for (uint32_t i = 0U; i < aut->n_targets; ++i) {
     const Target* const t = &aut->targets[i];
     if (t->active && !t->is_prop) {
-      jalv_write_control(proc->plugin_to_ui, t->port, proc->controls_buf[t->port]);
+      write_automated_control(proc, t->port, proc->controls_buf[t->port]);
     }
   }
+}
+
+bool
+jalv_automation_drives(const Jalv* const jalv, const uint32_t control_index)
+{
+  const JalvAutomation* const aut = get_automation(jalv);
+  return aut && control_index < aut->n_targets &&
+         __atomic_load_n(&aut->targets[control_index].active, __ATOMIC_RELAXED);
 }
 
 //-----------------------------------------------------------------------------

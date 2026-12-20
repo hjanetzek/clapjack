@@ -11,8 +11,9 @@ records the probe's outputs in a JACK client of its own, frame by frame:
 - param_out: the property "param", changed at each patch:Set's frame.
 It writes SET, RAMP and RELEASE records (frame-stamped and CLOCK_MONOTONIC) and
 "at"/"ramp"/"release" commands, and checks where the values appear, that
-automated values have no #CTR> echo, that the plain command line still works,
-the #AUT> lines, and xruns.
+automated values have no #CTR> echo (also those still on their way when a
+timed RELEASE comes), that the plain command line still works, the #AUT>
+lines, and xruns.
 
 The order port (--automation-order): a writer that is a JACK client of its own
 (as a native modulation renderer) stamps a SET with its own cycle's first frame
@@ -381,6 +382,34 @@ def run(args):
     checks.check("plain set of a released port reaches the plugin",
                  rec.first_frame(0, lambda x: x == 7.25) is not None)
 
+    # 4b. A timed RELEASE from the ring while ramps run: the plugin's echoes of the last
+    # automated values (in the ring when the RELEASE comes; the frontend reads it up to a UI
+    # update later) are no #CTR> either. Written into the ring, frame-stamped: a command on
+    # stdin would make the frontend read the ring first. Then a plain set is reported.
+    leaks = []
+    unreported = []
+    for k in range(args.leak_repeat):
+        F = rec.frame_now() + lead // 2
+        release_at = F + int(0.15 * rate)
+        t_mark = time.monotonic()
+        area.write(0, [(TPI_RAMP, TPI_FRAMES, CTL, 500.0 + k, 0, F, 1000000),
+                       (TPI_RAMP, TPI_FRAMES, PARAM, 500.0 + k, 0, F, 1000000),
+                       (TPI_RELEASE, TPI_FRAMES, PARAM, 0.0, 0, release_at, 0),
+                       (TPI_RELEASE, TPI_FRAMES, CTL, 0.0, 0, release_at, 0)])
+        time.sleep((release_at - rec.frame_now()) / rate + 0.4)
+        leaks += [l for l in jalv.output_since(t_mark)
+                  if l.startswith("#CTR> 0#ctl") or l.startswith("#CTR> 1#param")]
+        t_mark = time.monotonic()
+        v = 3.25 + k
+        jalv.cmd(f"set 1 {v}")
+        line = jalv.wait_line("#CTR> 1#param", since=t_mark)
+        if line is None or f"={v:f}" not in line:
+            unreported.append((v, line))
+    checks.check("timed RELEASE (ring) during a ramp: no #CTR> echo of the automated values",
+                 not leaks, f"{len(leaks)} lines in {args.leak_repeat} releases {leaks[:4]}")
+    checks.check("after a timed RELEASE a plain set of the property echoes #CTR>",
+                 not unreported, str(unreported))
+
     # 5. The command line front end: "at @F set", "ramp ... at", "release"
     F = rec.frame_now() + lead
     jalv.cmd(f"at @{F} set 0 42")
@@ -526,6 +555,8 @@ def main():
     parser.add_argument("--server", default=os.environ.get("TPI_SERVER", "unknown"),
                         help="a label for the summary (jackd2, pipewire-jack)")
     parser.add_argument("--repeat", type=int, default=10)
+    parser.add_argument("--leak-repeat", type=int, default=3,
+                        help="timed RELEASEs during a ramp (the echo leak check)")
     parser.add_argument("--order-seconds", type=float, default=3.0,
                         help="recording time per order-port case")
     parser.add_argument("--jackd-log", help="jackd2's output: count the xruns jalv caused (not the recorder's)")

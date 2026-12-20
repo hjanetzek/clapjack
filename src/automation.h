@@ -9,6 +9,9 @@
 #include "types.h"
 
 #include "lv2/atom/forge.h"
+#include "lv2/urid/urid.h"
+
+#include <zix/status.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -26,7 +29,9 @@ JALV_BEGIN_DECLS
    - control ports: per block, ramps evaluated at the block start;
    - properties (patch:writable): a patch:Set on the control input at the
      record's frame (ramps: one per block, at its start).
-   Automated controls get no #CTR> echo. The command line writes ring
+   Automated controls get no #CTR> echo: the process thread marks the
+   plugin's echoes of automated values as it forwards them (also those of the
+   block a RELEASE comes in, and the next one). The command line writes ring
    TPI_SLOT_CLI.
    @{
 */
@@ -86,13 +91,30 @@ jalv_automation_forge(const JalvProcess* proc,
                       const JalvAutomationEvent* ev,
                       void*                      buf);
 
-/// True if the plugin's echo of a control's value must not be printed (#CTR>): it is automated
-bool
-jalv_automation_suppresses_echo(const Jalv* jalv, uint32_t control_index);
+/**
+   Forward an output event of the plugin to the UI (process thread), as
+   jalv_write_event(): a patch:Set of an automated property (automated now, or
+   released in this block or the one before) as an AUTOMATED_EVENT_TRANSFER,
+   which the frontend doesn't report (#CTR>). Decided here, when the plugin
+   writes it: the main thread reads the ring much later.
+*/
+ZixStatus
+jalv_automation_write_event(JalvProcess* proc,
+                            uint32_t     port_index,
+                            uint32_t     size,
+                            LV2_URID     type,
+                            const void*  body);
 
-/// Tell the UI about automated control port values (process thread, when UI updates are due)
+/// Tell a UI about automated control port values (process thread, when UI
+/// updates are due), as AUTOMATED_CONTROL_CHANGE: only if a UI shows them
 void
 jalv_automation_update_ui(JalvProcess* proc);
+
+/// Whether the automation drives a control now (main thread): an automated
+/// port's current value is the process's, not the frontend's (without a UI
+/// the frontend gets only the value it keeps after the RELEASE)
+bool
+jalv_automation_drives(const Jalv* jalv, uint32_t control_index);
 
 /// Properties: the value the plugin reported (main thread), where a ramp starts from
 void

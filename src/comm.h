@@ -26,6 +26,10 @@ typedef enum {
   LATENCY_CHANGE,      ///< Change to plugin latency
   STATE_REQUEST,       ///< Request for a plugin state update (no payload)
   RUN_STATE_CHANGE,    ///< Request to pause or resume running
+  // zynthian: the echo of an automated value (the process thread decides when
+  // it writes the message), as the plain ones, but not reported (#CTR>)
+  AUTOMATED_CONTROL_CHANGE, ///< A CONTROL_PORT_CHANGE of an automated port
+  AUTOMATED_EVENT_TRANSFER, ///< An EVENT_TRANSFER echoing an automated property
 } JalvMessageType;
 
 /**
