@@ -11,6 +11,7 @@
 
 #include <jack/jack.h>
 #include <jack/types.h>
+#include <zix/ring.h>
 #include <zix/sem.h>
 
 #include <stdbool.h>
@@ -27,6 +28,7 @@ struct JalvBackendImpl {
   bool             is_internal_client; ///< Running inside jackd
   bool             metadata;           ///< Set port metadata (--jack-metadata)
   jack_port_t*     order_port;         ///< automation_in (--automation-order)
+  ZixRing*         bypass_deferred;    ///< Events from the UI kept while bypassed
 };
 
 JALV_END_DECLS

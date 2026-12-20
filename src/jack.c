@@ -22,6 +22,7 @@
 #include <lv2/atom/atom.h>
 #include <lv2/atom/forge.h>
 #include <lv2/urid/urid.h>
+#include <zix/ring.h>
 #include <zix/sem.h>
 
 #include <jack/jack.h>
@@ -111,8 +112,9 @@ forge_position(LV2_Atom_Forge* const        forge,
   lv2_atom_forge_pop(forge, &frame);
 }
 
-static int
-process_silent(JalvProcess* const proc, const jack_nframes_t nframes)
+/// Silence the outputs (paused)
+static REALTIME void
+silence_outputs(JalvProcess* const proc, const jack_nframes_t nframes)
 {
   for (uint32_t p = 0U; p < proc->num_ports; ++p) {
     const JalvProcessPort* const port  = &proc->ports[p];
@@ -126,7 +128,12 @@ process_silent(JalvProcess* const proc, const jack_nframes_t nframes)
       }
     }
   }
+}
 
+static int
+process_silent(JalvProcess* const proc, const jack_nframes_t nframes)
+{
+  silence_outputs(proc, nframes);
   return jalv_bypass(proc, nframes);
 }
 
@@ -300,6 +307,89 @@ post_process_output_port(JalvProcess* const     proc,
 }
 
 /// Jack process callback
+/// Size of the ring for the events the UI sends while bypassed (soft bypass)
+#define BYPASS_DEFERRED_SIZE 65536U
+
+/// While bypassed (the plugin doesn't run): apply the control port changes and
+/// run state changes from the UI ring as jalv_run() would, and keep the events
+/// for the plugin (property sets, the patch:Get after a state restore) until it
+/// runs again, instead of consuming them into input buffers that are reset
+static REALTIME void
+bypass_apply_ui_events(JalvProcess* const proc, ZixRing* const deferred)
+{
+  ZixRing* const    ring   = proc->ui_to_plugin;
+  JalvMessageHeader header = {NO_MESSAGE, 0U};
+  const size_t      space  = zix_ring_read_space(ring);
+  for (size_t i = 0; i < space; i += sizeof(header) + header.size) {
+    if (zix_ring_read(ring, &header, sizeof(header)) != sizeof(header) ||
+        header.size > proc->process_msg_size) {
+      return;
+    }
+
+    void* const body = proc->process_msg;
+    if (zix_ring_read(ring, body, header.size) != header.size) {
+      return;
+    }
+
+    if (header.type == CONTROL_PORT_CHANGE) {
+      const JalvControlChange* const msg = (const JalvControlChange*)body;
+      if (msg->port_index < proc->num_ports) {
+        proc->controls_buf[msg->port_index] = msg->value;
+      }
+    } else if (header.type == RUN_STATE_CHANGE) {
+      const JalvRunStateChange* const msg = (const JalvRunStateChange*)body;
+      proc->run_state                     = msg->state;
+      if (msg->state == JALV_PAUSED) {
+        zix_sem_post(&proc->paused);
+      }
+    } else if (deferred && zix_ring_write_space(deferred) >=
+                             sizeof(header) + header.size) {
+      // EVENT_TRANSFER, STATE_REQUEST: for when the plugin runs again (if the
+      // ring is full, the event is lost as before)
+      jalv_write_split_message(deferred, &header, sizeof(header), body, header.size);
+    }
+  }
+}
+
+/// After a bypass: the kept events into the plugin's input buffers (at the end
+/// of the cycle, as jalv_run() writes the UI's events), before the new ones
+static REALTIME void
+bypass_deliver_deferred(JalvProcess* const proc,
+                        ZixRing* const     deferred,
+                        const uint32_t     nframes)
+{
+  JalvMessageHeader header = {NO_MESSAGE, 0U};
+  while (zix_ring_read(deferred, &header, sizeof(header)) == sizeof(header)) {
+    void* const body = proc->process_msg;
+    if (header.size > proc->process_msg_size ||
+        zix_ring_read(deferred, body, header.size) != header.size) {
+      zix_ring_reset(deferred);
+      return;
+    }
+
+    if (header.type == EVENT_TRANSFER) {
+      const JalvEventTransfer* const msg = (const JalvEventTransfer*)body;
+      if (msg->port_index < proc->num_ports && proc->ports[msg->port_index].evbuf) {
+        LV2_Evbuf_Iterator e = lv2_evbuf_end(proc->ports[msg->port_index].evbuf);
+        lv2_evbuf_write(&e,
+                        nframes,
+                        0U,
+                        msg->atom.type,
+                        msg->atom.size,
+                        LV2_ATOM_BODY_CONST(&msg->atom));
+      }
+    } else if (header.type == STATE_REQUEST && proc->control_in != UINT32_MAX) {
+      LV2_Evbuf_Iterator e = lv2_evbuf_end(proc->ports[proc->control_in].evbuf);
+      lv2_evbuf_write(&e,
+                      nframes,
+                      0U,
+                      proc->get_msg.atom.type,
+                      proc->get_msg.atom.size,
+                      &proc->get_msg.body);
+    }
+  }
+}
+
 /// Soft bypass: copy or crossfade the paired inputs to the audio outputs
 static REALTIME void
 process_bypass(JalvProcess* const proc, const int bypass, const jack_nframes_t nframes)
@@ -350,8 +440,15 @@ process_cb(const jack_nframes_t nframes, void* const data)
   JalvProcess* const     proc    = backend->process;
   TransportData          xport   = {{0U}, JackTransportStopped, {0U}, false};
 
-  // If execution is paused, emit silence and return
+  // If execution is paused, emit silence and return (soft-bypassed: keeping the
+  // events from the UI for when the plugin runs again, e.g. the state request
+  // after a restore)
   if (proc->run_state == JALV_PAUSED) {
+    if (__atomic_load_n(&proc->bypass, __ATOMIC_ACQUIRE) == JALV_BYPASS_ON) {
+      silence_outputs(proc, nframes);
+      bypass_apply_ui_events(proc, backend->bypass_deferred);
+      return 0;
+    }
     return process_silent(proc, nframes);
   }
 
@@ -390,8 +487,11 @@ process_cb(const jack_nframes_t nframes, void* const data)
   const int bypass = __atomic_load_n(&proc->bypass, __ATOMIC_ACQUIRE);
   JalvProcessStatus pst = JALV_PROCESS_SUCCESS;
   if (bypass == JALV_BYPASS_ON) {
-    jalv_bypass(proc, nframes);
+    bypass_apply_ui_events(proc, backend->bypass_deferred);
   } else {
+    if (backend->bypass_deferred && zix_ring_read_space(backend->bypass_deferred)) {
+      bypass_deliver_deferred(proc, backend->bypass_deferred, nframes);
+    }
     pst = jalv_run(proc, nframes);
   }
 
@@ -492,6 +592,9 @@ jalv_backend_allocate(void)
 void
 jalv_backend_free(JalvBackend* const backend)
 {
+  if (backend) {
+    zix_ring_free(backend->bypass_deferred);
+  }
   free(backend);
 }
 
@@ -698,7 +801,11 @@ symbol_has(const char* const symbol, const char* const word)
 void
 jalv_backend_setup_bypass(JalvBackend* const backend, JalvProcess* const proc)
 {
-  (void)backend;
+  // The UI's events while bypassed, for the plugin when it runs again
+  if (!backend->bypass_deferred) {
+    backend->bypass_deferred = zix_ring_new(NULL, BYPASS_DEFERRED_SIZE);
+    zix_ring_mlock(backend->bypass_deferred);
+  }
 
   // Pair the audio outputs ("out" in the symbol) with the inputs ("in", not
   // "chain") in order; outputs beyond the inputs get the last input (mono to stereo)
