@@ -642,9 +642,10 @@ jalv_frontend_run(Jalv* jalv)
 int
 jalv_frontend_close(Jalv* jalv)
 {
-  jalv_deactivate(jalv);
-  // The process thread is gone: the automation area too
-  jalv_automation_close(jalv);
-  jalv_close(jalv);
+  // Called from jalv_update() when done, and by main(): main() then ends
+  // with zyn_quick_exit(), which frees what has effects outside the process
+  if (jalv->process.run_state == JALV_RUNNING) {
+    jalv_deactivate(jalv);
+  }
   return 0;
 }

@@ -44,6 +44,31 @@ zyn_process_command(Jalv* jalv, const char* line);
 bool
 zyn_read_commands(Jalv* jalv, int fd);
 
+/// Seconds the exit may take before it ends with JALV_EXIT_TIMED_OUT
+#define JALV_EXIT_TIMEOUT 2
+#define JALV_EXIT_TIMED_OUT 3
+
+/// Install the exit timeout's handler (SIGALRM)
+void
+zyn_exit_timeout_init(void);
+
+/// Start the exit timeout (async-signal-safe: for the SIGTERM/SIGINT handler)
+void
+zyn_exit_timeout_start(void);
+
+/**
+   End the program quickly: stop what has effects outside the process (audio,
+   the worker, the plugin: deactivate and cleanup, the UI), remove the
+   temporary directory, flush stdout and stderr and _exit(status).
+
+   Freeing the LV2 world was most of the exit for plugins with many presets,
+   and a host stopping a dozen jalvs waited for it. A plugin stuck in run()
+   keeps the audio backend from stopping: after JALV_EXIT_TIMEOUT seconds the
+   exit ends anyway, with status JALV_EXIT_TIMED_OUT.
+*/
+_Noreturn void
+zyn_quick_exit(Jalv* jalv, int status);
+
 JALV_END_DECLS
 
 #endif // JALV_ZYNTHIAN_H

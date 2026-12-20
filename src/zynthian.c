@@ -5,6 +5,7 @@
 
 #include "any_value.h"
 #include "automation.h"
+#include "backend.h"
 #include "control.h"
 #include "jalv.h"
 #include "mapper.h"
@@ -19,7 +20,10 @@
 #include <lv2/presets/presets.h>
 #include <lv2/state/state.h>
 
+#include <zix/filesystem.h>
+
 #include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -589,4 +593,62 @@ zyn_read_commands(Jalv* const jalv, const int fd)
 
   fflush(stdout);
   return quit;
+}
+
+//-----------------------------------------------------------------------------
+// Exit
+//-----------------------------------------------------------------------------
+
+static void
+exit_timeout_handler(const int sig)
+{
+  (void)sig;
+  static const char msg[] = "error: exit timed out (plugin stuck?)\n";
+  if (write(STDERR_FILENO, msg, sizeof(msg) - 1) < 0) {
+    // Nothing to do: ending anyway
+  }
+  _exit(JALV_EXIT_TIMED_OUT);
+}
+
+void
+zyn_exit_timeout_init(void)
+{
+  signal(SIGALRM, exit_timeout_handler);
+}
+
+void
+zyn_exit_timeout_start(void)
+{
+  alarm(JALV_EXIT_TIMEOUT);
+}
+
+void
+zyn_quick_exit(Jalv* const jalv, const int status)
+{
+  zyn_exit_timeout_start();
+
+  if (jalv->world) {
+    if (jalv->process.run_state == JALV_RUNNING) {
+      jalv_deactivate(jalv); // Audio, plugin deactivate, worker
+    }
+    jalv_automation_close(jalv);
+    if (jalv->backend) {
+      jalv_backend_close(jalv->backend);
+    }
+#if USE_SUIL
+    if (jalv->ui_instance) {
+      suil_instance_free(jalv->ui_instance);
+    }
+#endif
+    if (jalv->process.instance) {
+      lilv_instance_free(jalv->process.instance); // The plugin's cleanup
+    }
+    if (jalv->temp_dir) {
+      zix_remove(jalv->temp_dir);
+    }
+  }
+
+  fflush(stdout);
+  fflush(stderr);
+  _exit(status);
 }

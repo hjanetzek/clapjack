@@ -6,6 +6,7 @@
 #include "jalv.h"
 #include "jalv_config.h"
 #include "types.h"
+#include "zynthian.h"
 
 #include <zix/sem.h>
 
@@ -18,6 +19,7 @@ static void
 signal_handler(const int sig)
 {
   if (exit_sem && (sig == SIGINT || sig == SIGTERM)) {
+    zyn_exit_timeout_start(); // zynthian: the exit may take 2 s
     zix_sem_post(exit_sem);
   }
 }
@@ -26,6 +28,7 @@ static void
 setup_signals(Jalv* const jalv)
 {
   exit_sem = &jalv->done;
+  zyn_exit_timeout_init();
 
 #if !defined(_WIN32) && USE_SIGACTION
   struct sigaction action;
@@ -54,6 +57,8 @@ main(int argc, char** argv)
   }
 
   jalv_frontend_close(&jalv);
-  jalv_backend_free(jalv.backend);
-  return rc;
+
+  // zynthian: stop what has effects outside the process and _exit(), without
+  // freeing everything (jalv_close(), as the internal client does)
+  zyn_quick_exit(&jalv, rc);
 }
