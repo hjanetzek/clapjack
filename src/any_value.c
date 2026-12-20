@@ -28,13 +28,20 @@ any_value_set(AnyValue* const   any_value,
               const uint32_t    value_type,
               const void* const value_body)
 {
-  if (any_value->size > sizeof(void*) && value_size < sizeof(void*)) {
+  const bool was_dynamic = any_value->size > sizeof(void*);
+  const bool is_dynamic  = value_size > sizeof(void*);
+  if (was_dynamic && !is_dynamic) {
+    // Free the allocation before an inline value overwrites the pointer
     any_value_reset(any_value);
   }
 
-  const bool is_dynamic = value_size > sizeof(void*);
   if (is_dynamic) {
-    if (value_size > any_value->size) {
+    if (!was_dynamic) {
+      // The inline value's bytes are no pointer to grow
+      any_value->value.pointer = NULL;
+    }
+
+    if (!was_dynamic || value_size > any_value->size) {
       // Grow allocation to accommodate new value
       void* const new_data = realloc(any_value->value.pointer, value_size);
       if (new_data) {

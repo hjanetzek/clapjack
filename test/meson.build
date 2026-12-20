@@ -128,6 +128,19 @@ test(
   ),
 )
 
+# AnyValue: the transitions between inline and allocated values
+test(
+  'test_any_value',
+  executable(
+    'test_any_value',
+    files('test_any_value.c', '../src/any_value.c'),
+    # -iquote: src/features.h would shadow glibc's <features.h>
+    c_args: c_suppressions + ['-iquote', meson.project_source_root() / 'src'],
+    dependencies: [lilv_dep, lv2_dep],
+  ),
+  suite: 'unit',
+)
+
 # zynthian: timed parameter input (src/tpi.h): rings and time mapping, plain C11
 foreach test_name : ['test_tpi_ring', 'test_tpi_time']
   test(
