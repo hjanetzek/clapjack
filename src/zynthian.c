@@ -7,10 +7,17 @@
 #include "automation.h"
 #include "control.h"
 #include "jalv.h"
+#include "mapper.h"
+#include "port.h"
 #include "state.h"
+#include "string_utils.h"
 
 #include <lilv/lilv.h>
+#include <lv2/atom/atom.h>
 #include <lv2/atom/forge.h>
+#include <lv2/port-props/port-props.h>
+#include <lv2/presets/presets.h>
+#include <lv2/state/state.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -222,6 +229,186 @@ load_preset(Jalv* const jalv, const char* const uri)
   lilv_node_free(preset);
 }
 
+//-----------------------------------------------------------------------------
+// Presets and states
+//-----------------------------------------------------------------------------
+
+/// The value of an input control port to save, but none for pprops:notAutomatic
+/// ports (an option, not a sound parameter: a preset or state doesn't change it)
+static const void*
+get_port_value_automatic(const char* const port_symbol,
+                         void* const       user_data,
+                         uint32_t* const   size,
+                         uint32_t* const   type)
+{
+  static LilvNode* not_automatic = NULL;
+
+  Jalv* const           jalv = (Jalv*)user_data;
+  const JalvPort* const port = jalv_port_by_symbol(jalv, port_symbol);
+  if (!not_automatic) {
+    not_automatic = lilv_new_uri(jalv->world, LV2_PORT_PROPS__notAutomatic);
+  }
+  if (!port || port->flow != FLOW_INPUT || port->type != TYPE_CONTROL ||
+      lilv_port_has_property(jalv->plugin, port->lilv_port, not_automatic)) {
+    *size = *type = 0;
+    return NULL;
+  }
+  *size = sizeof(float);
+  *type = jalv->forge.Float;
+  return &jalv->process.controls_buf[port->index];
+}
+
+/// The plugin's state now; its files (state:makePath) go into dir
+static LilvState*
+state_from_instance(Jalv* const jalv, const char* const dir)
+{
+  return lilv_state_new_from_instance(jalv->plugin,
+                                      jalv->process.instance,
+                                      jalv_mapper_urid_map(jalv->mapper),
+                                      jalv->temp_dir,
+                                      dir,
+                                      dir,
+                                      dir,
+                                      get_port_value_automatic,
+                                      jalv,
+                                      LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE,
+                                      NULL);
+}
+
+/// Letters, digits, '_', '-' and '.' only (file names)
+static void
+fix_filename(char* const name)
+{
+  for (char* c = name; *c; ++c) {
+    if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+          (*c >= '0' && *c <= '9') || *c == '_' || *c == '-' || *c == '.')) {
+      *c = '_';
+    }
+  }
+}
+
+/// "save preset [BANK_URI,]LABEL": into PWD/PLUGIN.presets.lv2/LABEL.ttl
+/// (zynthian runs jalv in its presets directory), "#PRS> URI (LABEL)"
+static void
+save_preset(Jalv* const jalv, const char* const arg)
+{
+  char* const       copy  = jalv_strdup(arg);
+  char* const       comma = strchr(copy, ',');
+  const char* const bank  = comma ? copy : NULL;
+  const char* const label = comma ? comma + 1 : copy;
+  if (comma) {
+    *comma = '\0';
+  }
+
+  const char* const pwd = getenv("PWD");
+  char              cwd[4096];
+  const char* const base = pwd ? pwd : getcwd(cwd, sizeof(cwd)) ? cwd : ".";
+
+  char* const plugin = jalv_strdup(lilv_node_as_string(jalv->plugin_name));
+  fix_filename(plugin);
+  const size_t dir_len = strlen(base) + strlen(plugin) + 16U;
+  char* const  dir     = (char*)calloc(1, dir_len);
+  snprintf(dir, dir_len, "%s/%s.presets.lv2/", base, plugin);
+
+  char* const file = (char*)calloc(1, strlen(label) + 5U);
+  snprintf(file, strlen(label) + 5U, "%s.ttl", label);
+  fix_filename(file);
+
+  LV2_URID_Map* const   map   = jalv_mapper_urid_map(jalv->mapper);
+  LV2_URID_Unmap* const unmap = jalv_mapper_urid_unmap(jalv->mapper);
+  LilvState* const      state = state_from_instance(jalv, dir);
+  int                   st    = !state;
+  if (state) {
+    lilv_state_set_label(state, label);
+    if (bank) {
+      const LV2_URID bank_key = map->map(map->handle, LV2_PRESETS__bank);
+      const LV2_URID bank_uri = map->map(map->handle, bank);
+      lilv_state_set_metadata(state,
+                              bank_key,
+                              &bank_uri,
+                              sizeof(bank_uri),
+                              map->map(map->handle, LV2_ATOM__URID),
+                              LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE);
+    }
+    st = lilv_state_save(jalv->world, map, unmap, state, NULL, dir, file);
+    lilv_state_free(jalv->preset);
+    jalv->preset = state;
+  }
+
+  if (st) {
+    fprintf(stderr, "error: can't save preset %s%s\n", dir, file);
+  } else {
+    // The new preset in the world, and its URI for the host
+    LilvNode* const bundle = lilv_new_file_uri(jalv->world, NULL, dir);
+    lilv_world_unload_bundle(jalv->world, bundle);
+    lilv_world_load_bundle(jalv->world, bundle);
+    lilv_node_free(bundle);
+    fprintf(stdout, "#PRS> file://%s%s (%s)\n", dir, file, label);
+  }
+
+  free(file);
+  free(dir);
+  free(plugin);
+  free(copy);
+}
+
+/// "save state DIR": the plugin's state as a bundle (DIR/state.ttl and the
+/// plugin's files), "#STA> saved DIR" or "#STA> error saving state to DIR"
+static void
+save_state(Jalv* const jalv, const char* const dir)
+{
+  LV2_URID_Map* const   map   = jalv_mapper_urid_map(jalv->mapper);
+  LV2_URID_Unmap* const unmap = jalv_mapper_urid_unmap(jalv->mapper);
+
+  // The plugin's files (state:makePath) go into the bundle too
+  const size_t len = strlen(dir);
+  jalv->save_dir   = (char*)calloc(1, len + 2U);
+  snprintf(jalv->save_dir, len + 2U, "%s%s", dir, len && dir[len - 1] == '/' ? "" : "/");
+
+  LilvState* const state = state_from_instance(jalv, dir);
+  const int        st    = state ? lilv_state_save(
+                              jalv->world, map, unmap, state, NULL, dir, "state.ttl")
+                                 : 1;
+  lilv_state_free(state);
+  free(jalv->save_dir);
+  jalv->save_dir = NULL;
+
+  if (st) {
+    fprintf(stdout, "#STA> error saving state to %s\n", dir);
+  } else {
+    fprintf(stdout, "#STA> saved %s\n", dir);
+  }
+}
+
+/// "load state PATH": a state saved with "save state" (its bundle directory or
+/// its file), "#STA> loaded FILE" or "#STA> error loading state from FILE"
+static void
+load_state(Jalv* const jalv, const char* const path)
+{
+  const size_t len  = strlen(path);
+  const bool   ttl  = len > 4U && !strcmp(path + len - 4U, ".ttl");
+  char* const  file = (char*)calloc(1, len + 16U);
+  snprintf(file,
+           len + 16U,
+           "%s%s",
+           path,
+           ttl                                 ? ""
+           : len && path[len - 1U] == '/'      ? "state.ttl"
+                                               : "/state.ttl");
+
+  LilvState* const state = lilv_state_new_from_file(
+    jalv->world, jalv_mapper_urid_map(jalv->mapper), NULL, file);
+  if (!state) {
+    fprintf(stdout, "#STA> error loading state from %s\n", file);
+  } else {
+    jalv_apply_state(jalv, state);
+    lilv_state_free(jalv->preset);
+    jalv->preset = state;
+    fprintf(stdout, "#STA> loaded %s\n", file);
+  }
+  free(file);
+}
+
 bool
 zyn_process_command(Jalv* const jalv, const char* const line)
 {
@@ -278,6 +465,12 @@ zyn_process_command(Jalv* const jalv, const char* const line)
     // Timed automation: at/ramp/release, automation stats
   } else if (!strncmp(line, "bypass ", 7)) {
     zyn_set_bypass(jalv, line + 7);
+  } else if (!strncmp(line, "save preset ", 12)) {
+    save_preset(jalv, line + 12);
+  } else if (!strncmp(line, "save state ", 11)) {
+    save_state(jalv, line + 11);
+  } else if (!strncmp(line, "load state ", 11)) {
+    load_state(jalv, line + 11);
   } else if (!strcmp(line, "controls")) {
     zyn_print_controls(jalv, true, false);
   } else if (!strcmp(line, "monitors")) {
@@ -300,14 +493,31 @@ zyn_process_command(Jalv* const jalv, const char* const line)
     fprintf(stdout,
             "Commands:\n"
             "  help              Display this help message\n"
-            "  controls          Print settable control values\n"
-            "  monitors          Print output control values\n"
-            "  presets           Print available presets\n"
-            "  preset URI        Set preset\n"
-            "  quit              Quit this program\n"
+            "  controls          Print settable control values (#CTR>), then bypass=N\n"
+            "  monitors          Print output control values (#MON>)\n"
+            "  presets           Print available presets (#PRS>)\n"
+            "  preset URI        Set preset (presetd: defaulting the controls it lacks,\n"
+            "                    presetn: never; preset: as -D says)\n"
+            "  save preset [BANK_URI,]LABEL\n"
+            "                    Save a preset into PWD/PLUGIN.presets.lv2\n"
+            "                    (without the notAutomatic port values)\n"
+            "  save state DIR    Save the plugin state as a bundle in DIR (#STA>)\n"
+            "  load state PATH   Load a state saved with `save state' (#STA>)\n"
             "  set INDEX VALUE   Set control value by control index\n"
             "  set SYMBOL VALUE  Set control value by symbol\n"
-            "  SYMBOL=VALUE      Set control value by symbol\n");
+            "  SYMBOL=VALUE      Set control value by symbol\n"
+            "  bypass 0|1        Soft bypass (inputs to outputs, crossfaded)\n"
+            "  ui show|hide|toggle\n"
+            "                    Show or hide the plugin UI window (GTK, -H)\n"
+            "  at T set INDEX VALUE\n"
+            "                    Set a control at time T (timed automation):\n"
+            "                    T is CLOCK_MONOTONIC us, +us from now or @frames\n"
+            "  ramp INDEX VALUE DUR [at T] [log]\n"
+            "                    Ramp a control to VALUE in DUR us (from T, else now)\n"
+            "  release INDEX [at T]\n"
+            "                    End a control's automation (it keeps its value)\n"
+            "  automation stats  Print the automation counters (#AUT> stats ...)\n"
+            "  quit              Quit this program\n");
   } else if (line[0] == '\0') {
     // Nothing
   } else {
