@@ -32,6 +32,7 @@ Exit status 0 if all checks pass; a JSON summary on stdout with --json.
 """
 
 import argparse
+import ctypes
 import json
 import mmap
 import os
@@ -104,6 +105,43 @@ class Area:
         struct.pack_into("<I", self.mem, base + 4, (w + len(records)) & 0xFFFFFFFF)
 
 
+class CycleTimes:
+    """jack_get_cycle_times() and jack_get_time() of libjack (ctypes: JACK-Client doesn't
+    have them), the cycle start as jalv maps it to CLOCK_MONOTONIC. None if unavailable"""
+
+    @classmethod
+    def open(cls, client):
+        try:
+            lib = ctypes.CDLL(jack._libname)
+            get = lib.jack_get_cycle_times
+            now = lib.jack_get_time
+        except (AttributeError, OSError):
+            return None
+        get.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint64),
+                        ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_float)]
+        get.restype = ctypes.c_int
+        now.argtypes = []
+        now.restype = ctypes.c_uint64
+        self = cls()
+        self.get, self.now = get, now
+        self.ptr = int(jack._ffi.cast("uintptr_t", client._ptr))
+        self.f0, self.t0, self.t1, self.period = (ctypes.c_uint32(), ctypes.c_uint64(), ctypes.c_uint64(),
+                                                  ctypes.c_float())
+        self.args = [ctypes.byref(x) for x in (self.f0, self.t0, self.t1, self.period)]
+        return self
+
+    def cycle(self, nframes):
+        """(f0, cycle start, next cycle's start, in CLOCK_MONOTONIC us, nframes), or None (call it
+        in the process callback). The two starts are JACK's estimate (jackd2: its DLL)"""
+        # As jalv: MONOTONIC - JACK clock, read together
+        mono_now = mono_us()
+        jack_now = self.now()
+        if self.get(self.ptr, *self.args):
+            return None
+        offset = mono_now - jack_now
+        return self.f0.value, self.t0.value + offset, self.t1.value + offset, nframes
+
+
 class Recorder:
     """A JACK client recording the probe's outputs with their frame times"""
 
@@ -111,18 +149,30 @@ class Recorder:
         self.client = jack.Client(name, no_start_server=True)
         self.ports = [self.client.inports.register(n) for n in ("ctl_in", "param_in", "runs_in")]
         self.cycles = []        # (f0, n, ctl array, param array)
-        self.clock = []         # (f0, cycle start in CLOCK_MONOTONIC us), estimated
+        self.clock = []         # (f0, cycle start in CLOCK_MONOTONIC us)
+        self.cycle_clock = []   # with JACK's cycle times: (f0, t0, t1, nframes), CLOCK_MONOTONIC us
         self.xruns = 0
         self.recording = False
+        # The cycle start from JACK's own mapping (jackd2: DLL-filtered), as jalv takes it;
+        # else our estimate (CLOCK_MONOTONIC at the callback minus the frames since the start)
+        self.cycle_times = CycleTimes.open(self.client)
+        self.clock_source = "jack_get_cycle_times" if self.cycle_times else "estimate"
         self.client.set_process_callback(self.process)
         self.client.set_xrun_callback(self.xrun)
         self.rate = self.client.samplerate
 
     def process(self, frames):
-        now = mono_us()
         f0 = self.client.last_frame_time
+        cycle = self.cycle_times.cycle(frames) if self.cycle_times else None
+        if cycle is None and self.cycle_times:
+            self.cycle_times = None  # no cycle times: the estimate from now on
+            self.clock_source = "estimate"
+        if cycle is not None:
+            self.cycle_clock.append(cycle)
+            if len(self.cycle_clock) > 400:
+                del self.cycle_clock[:200]
         since = self.client.frames_since_cycle_start
-        self.clock.append((f0, now - since * 1e6 / self.rate))
+        self.clock.append((f0, mono_us() - since * 1e6 / self.rate))
         if len(self.clock) > 400:
             del self.clock[:200]
         if self.recording:
@@ -136,7 +186,16 @@ class Recorder:
         return self.client.frame_time
 
     def mono_of_frame(self, frame):
-        """CLOCK_MONOTONIC us of a frame time, from the recent cycles (median offset)"""
+        """CLOCK_MONOTONIC us of a frame time. With JACK's cycle times as JACK maps frames: from
+        the last cycle at its period's rate (the DLL's), the clock offset the median of the
+        last 16 cycles' (the two reads' jitter). Else from our estimate (median over 100)"""
+        if self.clock_source == "jack_get_cycle_times" and self.cycle_clock:
+            recent = list(self.cycle_clock[-16:])
+            f0, t0, t1, n = recent[-1]
+            us_per_frame = (t1 - t0) / n
+            # each cycle's start, extrapolated to the last cycle's f0 at its own rate
+            t0 = statistics.median(t + (f0 - f) * (u - t) / m for f, t, u, m in recent)
+            return t0 + (frame - f0) * us_per_frame
         clock = list(self.clock[-100:])
         offsets = [t - f * 1e6 / self.rate for f, t in clock]
         return statistics.median(offsets) + frame * 1e6 / self.rate
@@ -313,8 +372,10 @@ def run(args):
                  errors["param_frames"] and all(e == 0 for e in errors["param_frames"]),
                  str(errors["param_frames"]))
 
-    # 2. CLOCK_MONOTONIC SETs: the mapping (offset per cycle); the expected frame from our
-    # own estimate of the clock, which has the jitter of this Python callback
+    # 2. CLOCK_MONOTONIC SETs: the mapping (offset per cycle). The expected frame from
+    # JACK's cycle times as jalv maps them (jackd2 filters them: an estimate of our own
+    # drifts from them under load), else from our estimate, which has the jitter of this
+    # Python callback
     for k in range(args.repeat):
         F = rec.frame_now() + lead
         t = rec.mono_of_frame(F)
@@ -328,11 +389,15 @@ def run(args):
             errors["ctl_mono"].append(fc - blk[0])
         if fp is not None:
             errors["param_mono"].append(fp - F)
-    tol = max(16, int(rate * 0.0005))    # 0.5 ms: our clock estimate's jitter
-    pm = errors["param_mono"]
-    checks.check("MONOTONIC SET: param within 0.5 ms of its frame",
-                 pm and max(abs(e) for e in pm) <= tol, str(pm))
     bs = rec.client.blocksize
+    summary["clock_source"] = rec.clock_source
+    if rec.clock_source == "jack_get_cycle_times":
+        tol, what = max(16, int(rate * 0.0005)), "0.5 ms"   # the two clock reads' jitter
+    else:
+        tol, what = max(16, int(rate * 0.0005), bs), "a block"  # as the ctl check
+    pm = errors["param_mono"]
+    checks.check(f"MONOTONIC SET: param within {what} of its frame ({rec.clock_source})",
+                 pm and max(abs(e) for e in pm) <= tol, str(pm))
     cm = errors["ctl_mono"]
     # (the neighbour block when F is within our estimate's error of a block edge)
     checks.check("MONOTONIC SET: ctl at its block's start (or a neighbour's, at a block edge)",
