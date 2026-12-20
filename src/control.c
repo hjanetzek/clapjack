@@ -227,8 +227,23 @@ get_named_control(const Controls* controls, const char* symbol)
 Control*
 get_port_control(const Controls* controls, uint32_t port_index)
 {
-  return port_index < controls->n_controls ? controls->controls[port_index]
-                                           : NULL;
+  // Controls only exist for control ports, so the control index isn't the
+  // port index if other ports come first: search (the port's own index first)
+  if (port_index < controls->n_controls) {
+    Control* const control = controls->controls[port_index];
+    if (control->type == PORT && control->id.index == port_index) {
+      return control;
+    }
+  }
+
+  for (size_t i = 0U; i < controls->n_controls; ++i) {
+    Control* const control = controls->controls[i];
+    if (control->type == PORT && control->id.index == port_index) {
+      return control;
+    }
+  }
+
+  return NULL;
 }
 
 Control*
