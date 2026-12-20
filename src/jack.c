@@ -38,6 +38,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 
 #ifdef __clang__
@@ -295,6 +296,48 @@ post_process_output_port(JalvProcess* const     proc,
 }
 
 /// Jack process callback
+/// Soft bypass: copy or crossfade the paired inputs to the audio outputs
+static REALTIME void
+process_bypass(JalvProcess* const proc, const int bypass, const jack_nframes_t nframes)
+{
+  for (uint32_t p = 0U; p < proc->num_ports; ++p) {
+    const JalvProcessPort* const port = &proc->ports[p];
+    if (port->type != TYPE_AUDIO || port->flow != FLOW_OUTPUT || !port->sys_port) {
+      continue;
+    }
+
+    float* const out = (float*)jack_port_get_buffer(port->sys_port, nframes);
+    if (!port->bypass_port) {
+      if (bypass == JALV_BYPASS_ON) {
+        memset(out, 0, nframes * sizeof(float)); // Not run: no garbage
+      }
+      continue;
+    }
+
+    const float* const in =
+      (const float*)jack_port_get_buffer(port->bypass_port, nframes);
+    if (bypass == JALV_BYPASS_ON) {
+      memcpy(out, in, nframes * sizeof(float));
+    } else {
+      // From the plugin's output to the input (FADE_IN), or back (FADE_OUT)
+      for (uint32_t i = 0U; i < nframes; ++i) {
+        const float x = (float)i / (float)nframes;
+        const float g = bypass == JALV_BYPASS_FADE_IN ? x : 1.0f - x;
+        out[i]        = out[i] * (1.0f - g) + in[i] * g;
+      }
+    }
+  }
+
+  // A crossfade takes one block
+  int expected = JALV_BYPASS_FADE_IN;
+  if (!__atomic_compare_exchange_n(&proc->bypass, &expected, JALV_BYPASS_ON, false,
+                                   __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    expected = JALV_BYPASS_FADE_OUT;
+    __atomic_compare_exchange_n(&proc->bypass, &expected, JALV_BYPASS_OFF, false,
+                                __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+  }
+}
+
 static REALTIME int
 process_cb(const jack_nframes_t nframes, void* const data)
 {
@@ -339,8 +382,18 @@ process_cb(const jack_nframes_t nframes, void* const data)
     pre_process_port(proc, &aut, urids, &xport, &proc->ports[p], p, nframes);
   }
 
-  // Run plugin for this cycle
-  const JalvProcessStatus pst = jalv_run(proc, nframes);
+  // Run plugin for this cycle, unless bypassed
+  const int bypass = __atomic_load_n(&proc->bypass, __ATOMIC_ACQUIRE);
+  JalvProcessStatus pst = JALV_PROCESS_SUCCESS;
+  if (bypass == JALV_BYPASS_ON) {
+    jalv_bypass(proc, nframes);
+  } else {
+    pst = jalv_run(proc, nframes);
+  }
+
+  if (bypass != JALV_BYPASS_OFF) {
+    process_bypass(proc, bypass, nframes);
+  }
 
   // Automated control ports follow in the UI
   if (pst == JALV_PROCESS_SEND_UPDATES) {
@@ -616,4 +669,54 @@ jalv_backend_register_order_port(JalvBackend* const backend)
 #endif
   }
   return backend->order_port ? jack_port_name(backend->order_port) : NULL;
+}
+
+/// Whether a port symbol contains a word, ignoring case
+static bool
+symbol_has(const char* const symbol, const char* const word)
+{
+  if (!symbol) {
+    return false;
+  }
+  const size_t n = strlen(word);
+  for (const char* s = symbol; *s; ++s) {
+    size_t i = 0U;
+    while (i < n && s[i] && tolower((unsigned char)s[i]) == word[i]) {
+      ++i;
+    }
+    if (i == n) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void
+jalv_backend_setup_bypass(JalvBackend* const backend, JalvProcess* const proc)
+{
+  (void)backend;
+
+  // Pair the audio outputs ("out" in the symbol) with the inputs ("in", not
+  // "chain") in order; outputs beyond the inputs get the last input (mono to stereo)
+  uint32_t               in_i  = 0U;
+  const JalvProcessPort* input = NULL;
+  for (uint32_t p = 0U; p < proc->num_ports; ++p) {
+    JalvProcessPort* const out = &proc->ports[p];
+    if (out->type != TYPE_AUDIO || out->flow != FLOW_OUTPUT || !out->sys_port ||
+        !symbol_has(out->symbol, "out")) {
+      continue;
+    }
+
+    for (; in_i < proc->num_ports; ++in_i) {
+      const JalvProcessPort* const in = &proc->ports[in_i];
+      if (in->type == TYPE_AUDIO && in->flow == FLOW_INPUT && in->sys_port &&
+          symbol_has(in->symbol, "in") && !symbol_has(in->symbol, "chain")) {
+        input = in;
+        ++in_i;
+        break;
+      }
+    }
+
+    out->bypass_port = input ? input->sys_port : NULL;
+  }
 }

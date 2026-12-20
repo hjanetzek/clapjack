@@ -303,3 +303,10 @@ jalv_backend_register_order_port(JalvBackend* const backend)
   (void)backend;
   return NULL;
 }
+
+void
+jalv_backend_setup_bypass(JalvBackend* const backend, JalvProcess* const proc)
+{
+  (void)backend;
+  (void)proc;
+}

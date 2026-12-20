@@ -47,6 +47,7 @@ typedef struct {
   bool       is_bpm;          ///< True if port is a BPM control port
   bool       supports_midi;   ///< Whether event port supports MIDI
   bool       supports_pos;    ///< Whether event port supports Position
+  void*      bypass_port;     ///< Audio outputs: the input copied here when bypassed
 } JalvProcessPort;
 
 /// Transport state used in the process thread
@@ -65,8 +66,17 @@ typedef struct {
 */
 typedef struct JalvAutomationImpl JalvAutomation;
 
+/// Soft bypass (zynthian): the audio inputs go to the outputs, crossfaded over a block
+typedef enum {
+  JALV_BYPASS_OFF,      ///< The plugin runs
+  JALV_BYPASS_ON,       ///< The plugin doesn't run, its inputs are copied to the outputs
+  JALV_BYPASS_FADE_IN,  ///< Crossfading from the plugin's output to the input (one block)
+  JALV_BYPASS_FADE_OUT, ///< Crossfading from the input to the plugin's output (one block)
+} JalvBypassState;
+
 typedef struct {
   JalvAutomation*  automation;       ///< Timed automation (zynthian), or NULL
+  int              bypass;           ///< Soft bypass (zynthian): JalvBypassState
   LilvInstance*    instance;         ///< Plugin instance
   ZixRing*         ui_to_plugin;     ///< Messages from UI to plugin/process
   ZixRing*         plugin_to_ui;     ///< Messages from plugin/process to UI

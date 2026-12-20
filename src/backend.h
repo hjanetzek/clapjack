@@ -67,6 +67,10 @@ jalv_backend_recompute_latencies(JalvBackend* backend);
 const char*
 jalv_backend_register_order_port(JalvBackend* backend);
 
+/// Pair the audio outputs with inputs for the soft bypass (zynthian)
+void
+jalv_backend_setup_bypass(JalvBackend* backend, JalvProcess* proc);
+
 /// Set JACK port metadata (zynthian: only with --jack-metadata)
 void
 jalv_backend_set_metadata(JalvBackend* backend, bool metadata);

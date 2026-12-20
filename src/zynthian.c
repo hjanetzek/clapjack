@@ -106,6 +106,31 @@ zyn_control_changed(const Jalv* const jalv, const Control* const control)
   ++zyn_n_changes;
 }
 
+/// Whether the soft bypass is on (or fading in)
+static bool
+zyn_bypassed(const Jalv* const jalv)
+{
+  const int bypass = __atomic_load_n(&jalv->process.bypass, __ATOMIC_ACQUIRE);
+  return bypass == JALV_BYPASS_ON || bypass == JALV_BYPASS_FADE_IN;
+}
+
+/// Switch the soft bypass on or off (a crossfade over the next block)
+static void
+zyn_set_bypass(Jalv* const jalv, const char* const text)
+{
+  char*        end   = NULL;
+  const double value = strtod(text, &end);
+  if (end == text) {
+    fprintf(stderr, "error: expected a number\n");
+    return;
+  }
+  if ((value != 0.0) != zyn_bypassed(jalv)) {
+    __atomic_store_n(&jalv->process.bypass,
+                     value != 0.0 ? JALV_BYPASS_FADE_IN : JALV_BYPASS_FADE_OUT,
+                     __ATOMIC_RELEASE);
+  }
+}
+
 void
 zyn_print_controls(const Jalv* const jalv,
                    const bool        writable,
@@ -120,7 +145,7 @@ zyn_print_controls(const Jalv* const jalv,
     }
   }
   if (writable) {
-    fprintf(stdout, "bypass=%d\n", 0); // TRIAL: no soft bypass yet
+    fprintf(stdout, "bypass=%d\n", zyn_bypassed(jalv) ? 1 : 0);
   }
   fflush(stdout);
 }
@@ -231,6 +256,11 @@ zyn_process_command(Jalv* const jalv, const char* const line)
       control = get_named_control(&jalv->controls, sym);
     }
 
+    if (!control && !strcmp(sym, "bypass")) {
+      zyn_set_bypass(jalv, p + n);
+      return false;
+    }
+
     if (!control) {
       fprintf(stderr, "error: unknown control `%s'\n", sym);
       return false;
@@ -246,6 +276,8 @@ zyn_process_command(Jalv* const jalv, const char* const line)
 
   if (jalv_automation_command(jalv, line)) {
     // Timed automation: at/ramp/release, automation stats
+  } else if (!strncmp(line, "bypass ", 7)) {
+    zyn_set_bypass(jalv, line + 7);
   } else if (!strcmp(line, "controls")) {
     zyn_print_controls(jalv, true, false);
   } else if (!strcmp(line, "monitors")) {
@@ -295,6 +327,8 @@ zyn_process_command(Jalv* const jalv, const char* const line)
       Control* const control = get_named_control(&jalv->controls, sym);
       if (control) {
         set_control(jalv, control, line + n + 1);
+      } else if (!strcmp(sym, "bypass")) {
+        zyn_set_bypass(jalv, line + n + 1);
       } else {
         fprintf(stderr, "error: unknown control `%s'\n", sym);
       }
