@@ -1,0 +1,39 @@
+#CTR> 0#bool=0.000000
+#CTR> 1#double=0.000000
+#CTR> 2#float=0.123400
+#CTR> 3#int=0.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/usr/lib/lv2/eg-params.lv2/params.ttl
+#CTR> 6#spring=0.000000
+#CTR> 7#string=Hello, world
+> 
+=== controls
+#CTR> 0#bool=0.000000
+#CTR> 1#double=0.000000
+#CTR> 2#float=0.123400
+#CTR> 3#int=0.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/usr/lib/lv2/eg-params.lv2/params.ttl
+#CTR> 6#spring=0.000000
+#CTR> 7#string=Hello, world
+bypass=0
+=== monitors
+#MON> 6#spring=0.000000
+#MON> 8#lfo=0.000000
+=== set 0 1
+=== set int 9
+=== float=0.25
+=== set double 2.5
+=== set path /tmp/golden.wav
+=== set string hello
+=== controls
+#CTR> 0#bool=1.000000
+#CTR> 1#double=2.500000
+#CTR> 2#float=0.250000
+#CTR> 3#int=9.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/tmp/golden.wav
+#CTR> 6#spring=0.000000
+#CTR> 7#string=hello
+bypass=0
+=== exit 0

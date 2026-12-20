@@ -1,0 +1,19 @@
+#CTR> 0#gain=0.000000
+> 
+=== controls
+#CTR> 0#gain=0.000000
+bypass=0
+=== monitors
+=== set 0 3
+=== gain=-6
+=== set gain 1.5
+=== controls
+#CTR> 0#gain=1.500000
+bypass=0
+=== set 9 1
+error: control index out of range
+=== set nosuch 1
+error: unknown control `nosuch'
+=== bogus
+error: invalid command
+=== exit 0
