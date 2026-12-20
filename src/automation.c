@@ -435,7 +435,9 @@ sample_segments(JalvAutomation* const aut)
     }
     if (!t->is_prop) {
       aut->controls_buf[t->port] = segment_value(t, aut->abs_f0);
-    } else if (t->a1 > t->a0 && aut->abs_f0 > t->a0) {
+    } else if ((t->a1 > t->a0 && aut->abs_f0 > t->a0) ||
+               (!t->sent_valid && aut->abs_f0 >= t->a0)) {
+      // A ramp's value, or a held value the plugin didn't get (bypassed)
       const float v = segment_value(t, aut->abs_f0);
       if (!t->sent_valid || v != t->sent) {
         add_event(aut, 0U, i, v);
@@ -535,6 +537,21 @@ jalv_automation_run(JalvProcess* const proc,
 
   sort_events(aut);
   report_released_ports(proc, aut);
+}
+
+void
+jalv_automation_bypassed(JalvProcess* const proc)
+{
+  JalvAutomation* const aut = proc_automation(proc);
+  if (!aut) {
+    return;
+  }
+  for (uint32_t i = 0U; i < aut->n_targets; ++i) {
+    Target* const t = &aut->targets[i];
+    if (t->active && t->is_prop) {
+      t->sent_valid = false; // Sent again when the plugin runs
+    }
+  }
 }
 
 const JalvAutomationEvent*

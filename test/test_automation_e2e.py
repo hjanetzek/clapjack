@@ -427,6 +427,25 @@ def run(args):
     checks.check("a ramp after a RELEASE and a set starts from the value set",
                  worst is not None and worst < step + 0.01, f"worst {worst} (a block's step {step:.3f})")
 
+    # 4c. Soft bypass: the plugin doesn't run, the automation's patch:Sets of those cycles
+    # are lost. A held value set while bypassed reaches the plugin when the bypass ends.
+    F = rec.frame_now() + lead // 2
+    area.write(0, [(TPI_SET, TPI_FRAMES, PARAM, 77.0, 0, F, 0)])
+    time.sleep((F - rec.frame_now()) / rate + 0.1)
+    before = rec.first_frame(1, lambda x: x == 77.0, after=F)
+    jalv.cmd("bypass 1")
+    time.sleep(0.2)
+    G = rec.frame_now() + lead // 4
+    area.write(0, [(TPI_SET, TPI_FRAMES, PARAM, 88.0, 0, G, 0)])
+    time.sleep((G - rec.frame_now()) / rate + 0.1)
+    jalv.cmd("bypass 0")
+    time.sleep(0.3)
+    after = rec.first_frame(1, lambda x: x == 88.0, after=G)
+    area.write(0, [(TPI_RELEASE, TPI_ASAP, PARAM, 0.0, 0, 0, 0)])
+    time.sleep(0.1)
+    checks.check("a property SET while bypassed reaches the plugin when the bypass ends",
+                 before is not None and after is not None, f"77 at {before}, 88 at {after} (G {G})")
+
     # 5. The command line front end: "at @F set", "ramp ... at", "release"
     F = rec.frame_now() + lead
     jalv.cmd(f"at @{F} set 0 42")

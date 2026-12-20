@@ -489,6 +489,7 @@ process_cb(const jack_nframes_t nframes, void* const data)
   JalvProcessStatus pst = JALV_PROCESS_SUCCESS;
   if (bypass == JALV_BYPASS_ON) {
     bypass_apply_ui_events(proc, backend->bypass_deferred);
+    jalv_automation_bypassed(proc); // its patch:Sets are lost: again afterwards
   } else {
     if (backend->bypass_deferred && zix_ring_read_space(backend->bypass_deferred)) {
       bypass_deliver_deferred(proc, backend->bypass_deferred, nframes);
