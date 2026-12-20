@@ -55,6 +55,14 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
+#ifdef _WIN32
+#  include <io.h>
+#  define access(path, mode) _access(path, mode)
+#  define R_OK 4
+#else
+#  include <unistd.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -627,6 +635,19 @@ init_feature(LV2_Feature* const dest, const char* const URI, void* data)
   dest->data = data;
 }
 
+/// Whether a UI's binary is installed (packages may leave out a UI's library
+/// and keep its description)
+static bool
+ui_binary_exists(const LilvUI* const ui)
+{
+  const LilvNode* const binary = lilv_ui_get_binary_uri(ui);
+  char* const path = binary ? lilv_file_uri_parse(lilv_node_as_uri(binary), NULL)
+                            : NULL;
+  const bool exists = path && !access(path, R_OK);
+  lilv_free(path);
+  return exists;
+}
+
 static const LilvUI*
 jalv_select_custom_ui(const Jalv* const jalv)
 {
@@ -652,6 +673,11 @@ jalv_select_custom_ui(const Jalv* const jalv)
       const LilvNode* type = NULL;
       const bool      supported =
         lilv_ui_is_supported(ui, suil_ui_supported, native_type, &type);
+
+      if (supported && !ui_binary_exists(ui)) {
+        jalv_log(&jalv->log, JALV_LOG_INFO, "Ignoring UI <%s> (not installed)", uri);
+        continue;
+      }
 
       if (supported) {
         lilv_node_free(native_type);
@@ -688,7 +714,7 @@ jalv_select_custom_ui(const Jalv* const jalv)
 
       lilv_world_unload_resource(jalv->world, ui_node);
 
-      if (supported) {
+      if (supported && ui_binary_exists(ui)) {
         return ui;
       }
     }
