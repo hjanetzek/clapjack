@@ -509,7 +509,7 @@ process_cb(const jack_nframes_t nframes, void* const data)
     JalvProcessPort* const port = &proc->ports[p];
     if (port->flow == FLOW_INPUT && port->type == TYPE_EVENT) {
       lv2_evbuf_reset(port->evbuf, true);
-    } else if (port->flow == FLOW_OUTPUT && port->type == TYPE_EVENT) {
+    } else if (port->flow == FLOW_OUTPUT) {
       post_process_output_port(
         proc, urids, port, p, nframes, pst == JALV_PROCESS_SEND_UPDATES);
     }
