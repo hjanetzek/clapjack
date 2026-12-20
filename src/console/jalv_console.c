@@ -518,6 +518,13 @@ run_custom_ui(Jalv* jalv)
   if (show_iface && idle_iface) {
     show_iface->show(suil_instance_get_handle(jalv->ui_instance));
 
+    // zynthian: commands while the UI runs too (one prompt line)
+    const bool commands = !jalv->opts.non_interactive;
+    if (commands) {
+      fprintf(stdout, "> \n");
+      fflush(stdout);
+    }
+
     // Drive idle interface until interrupted
     while (zix_sem_try_wait(&jalv->done)) {
       jalv_update(jalv);
@@ -527,6 +534,12 @@ run_custom_ui(Jalv* jalv)
 
 #  ifdef _WIN32
       Sleep(33);
+#  elif USE_POLL
+      struct pollfd fds[1] = {{STDIN_FILENO, POLLIN, 0}};
+      const int     rc     = poll(fds, commands ? 1 : 0, 33);
+      if (rc == 1 && zyn_read_commands(jalv, STDIN_FILENO)) {
+        break; // quit, or the end of stdin
+      }
 #  else
       const struct timespec delay = {0, 33333000};
       nanosleep(&delay, NULL);
@@ -595,6 +608,7 @@ jalv_frontend_run(Jalv* jalv)
 
   jalv_activate(jalv);
 
+  zyn_fallback = console_command;
   if (!run_custom_ui(jalv) && !jalv->opts.non_interactive) {
     // zynthian: the properties' initial values (the plugin's answer to the patch:Get
     // at the start) before the prompt, as the ports' (at most 100 ms)
@@ -611,8 +625,6 @@ jalv_frontend_run(Jalv* jalv)
         jalv_update(jalv);
       }
     }
-
-    zyn_fallback = console_command;
 
     // zynthian: one prompt line, then whole lines from stdin (all that is there per wakeup)
     fprintf(stdout, "> \n");
