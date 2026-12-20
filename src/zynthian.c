@@ -23,6 +23,7 @@
 #include <zix/filesystem.h>
 
 #include <errno.h>
+#include <locale.h>
 #include <signal.h>
 #include <time.h>
 #include <stdio.h>
@@ -686,4 +687,30 @@ zyn_quick_exit(Jalv* const jalv, const int status)
   fflush(stdout);
   fflush(stderr);
   _exit(status);
+}
+
+//-----------------------------------------------------------------------------
+// Locale
+//-----------------------------------------------------------------------------
+
+void
+zyn_use_c_numeric_locale(void)
+{
+  static locale_t current = (locale_t)0;
+
+  locale_t const base = duplocale(LC_GLOBAL_LOCALE);
+  locale_t const loc  = base ? newlocale(LC_NUMERIC_MASK, "C", base) : (locale_t)0;
+  if (!loc) {
+    if (base) {
+      freelocale(base);
+    }
+    fprintf(stderr, "warning: can't use the C locale for numbers\n");
+    return;
+  }
+
+  uselocale(loc);
+  if (current) {
+    freelocale(current);
+  }
+  current = loc;
 }

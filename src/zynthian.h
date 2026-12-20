@@ -55,6 +55,22 @@ zyn_print_prompt(Jalv* jalv);
 bool
 zyn_read_commands(Jalv* jalv, int fd);
 
+/**
+   Format and parse numbers in the C locale in this thread, whatever the
+   process locale is.
+
+   Old JUCE versions (bundled by many plugins) switch the whole process to the
+   user's locale (juce_SystemStats_linux.cpp getLocaleValue() restores the
+   locale that setlocale(LC_ALL, "") returned, which is the new one), and then
+   "%f" prints "0,5" and strtod() reads "0.5" as 0. The calling thread gets a
+   locale of its own: the process locale (as now, for messages etc.) with C
+   numbers. For every thread that formats or parses zynthian's protocol (the
+   main thread; the GTK main loop runs there too). Calling it again (after
+   GTK set the process locale) replaces the previous one.
+*/
+void
+zyn_use_c_numeric_locale(void);
+
 /// Seconds the exit may take before it ends with JALV_EXIT_TIMED_OUT
 #define JALV_EXIT_TIMEOUT 2
 #define JALV_EXIT_TIMED_OUT 3

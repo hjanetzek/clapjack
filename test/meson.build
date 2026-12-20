@@ -147,3 +147,4 @@ endforeach
 
 # The test plugin of the timed automation, for the end-to-end test
 subdir('tpi-probe.lv2')
+subdir('locale-probe.lv2')

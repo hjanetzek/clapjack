@@ -47,6 +47,10 @@ setup_signals(Jalv* const jalv)
 int
 main(int argc, char** argv)
 {
+  // zynthian: numbers in the C locale in this thread, whatever plugins do to
+  // the process locale
+  zyn_use_c_numeric_locale();
+
   Jalv jalv = {.backend = jalv_backend_allocate()};
   jalv_init(&jalv, argc, argv);
   setup_signals(&jalv);
