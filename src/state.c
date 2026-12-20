@@ -162,9 +162,10 @@ set_port_value(const char* port_symbol,
       st = jalv_write_control(proc->ui_to_plugin, port->index, fvalue);
     }
 
-    // Update UI (as if from plugin)
+    // Update UI (as if from plugin), here: the process thread is the only
+    // writer of plugin_to_ui (rings have a single writer)
     if (!st) {
-      st = jalv_write_control(proc->plugin_to_ui, port->index, fvalue);
+      jalv_host_port_event(jalv, port->index, fvalue);
     }
   } else {
     st = ZIX_STATUS_NOT_SUPPORTED;

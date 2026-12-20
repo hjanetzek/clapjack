@@ -120,6 +120,15 @@ jalv_instantiate_ui(Jalv* jalv, const char* native_ui_type, void* parent);
 int
 jalv_update(Jalv* jalv);
 
+/**
+   Show a control port value that the host (not the plugin) set in the UI.
+
+   For the main thread (state restore): the process thread is the only writer
+   of the plugin => UI ring.
+*/
+void
+jalv_host_port_event(Jalv* jalv, uint32_t port_index, float value);
+
 JALV_END_DECLS
 
 #endif // JALV_JALV_H

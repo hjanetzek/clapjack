@@ -525,6 +525,15 @@ ui_port_event(Jalv* const       jalv,
   }
 }
 
+void
+jalv_host_port_event(Jalv* const jalv, const uint32_t port_index, const float value)
+{
+  const bool updating = jalv->updating;
+  jalv->updating      = true; // No feedback to the plugin
+  ui_port_event(jalv, port_index, sizeof(float), 0, &value);
+  jalv->updating = updating;
+}
+
 static int
 update_error(Jalv* const jalv, const char* const message)
 {
