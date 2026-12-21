@@ -36,4 +36,16 @@ bypass=0
 #CTR> 6#spring=0.000000
 #CTR> 7#string=hello
 bypass=0
+=== base int 7
+=== base string base
+=== controls
+#CTR> 0#bool=1.000000
+#CTR> 1#double=2.500000
+#CTR> 2#float=0.250000
+#CTR> 3#int=7.000000
+#CTR> 4#long=0.000000
+#CTR> 5#path=/tmp/golden.wav
+#CTR> 6#spring=0.000000
+#CTR> 7#string=base
+bypass=0
 === exit 0

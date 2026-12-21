@@ -64,7 +64,8 @@ typedef struct {
                       ///< the process thread at a RELEASE: what it sent)
   bool     plugin_valid; ///< plugin is known (its default, a report or a host set)
   float    base;      ///< Ports: the value the host set (before or while automated;
-                      ///< what presets and states store; read by the main thread)
+                      ///< what presets and states store; read by the main thread,
+                      ///< written by it too: jalv_automation_set_base())
   float    written;   ///< Ports: the value the automation wrote last
 } Target;
 
@@ -926,6 +927,29 @@ jalv_automation_port_base(const Jalv* const jalv,
     }
   }
   return false;
+}
+
+bool
+jalv_automation_set_base(const Jalv* const jalv,
+                         const uint32_t    control_index,
+                         const float       value)
+{
+  JalvAutomation* const aut = get_automation(jalv);
+  if (!aut || control_index >= aut->n_targets) {
+    return false;
+  }
+  Target* const t = &aut->targets[control_index];
+  if (!t->valid || !__atomic_load_n(&t->active, __ATOMIC_RELAXED)) {
+    return false;
+  }
+  if (t->is_prop) {
+    return true;
+  }
+  // The process thread takes a new base only from a host value it finds in the
+  // port (take_base()), so this one stays until the host's next. Released
+  // meanwhile: the port keeps the automated value; set it, as when not driven
+  __atomic_store(&t->base, &value, __ATOMIC_RELAXED);
+  return __atomic_load_n(&t->active, __ATOMIC_RELAXED);
 }
 
 //-----------------------------------------------------------------------------

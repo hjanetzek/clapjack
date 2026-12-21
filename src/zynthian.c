@@ -448,60 +448,113 @@ load_state(Jalv* const jalv, const char* const path)
   free(file);
 }
 
+/**
+   The control of a command's "INDEX|SYMBOL VALUE" (set, base).
+
+   @param value Set to the text of the value.
+   @param bypass Set if the control is "bypass" (no control has that symbol).
+   @return The control, or NULL (an error printed, unless bypass).
+*/
+static Control*
+command_control(Jalv* const        jalv,
+                const char*        p,
+                const char** const value,
+                bool* const        bypass)
+{
+  *bypass = false;
+  while (*p == ' ') {
+    ++p;
+  }
+
+  Control* control = NULL;
+  char     sym[1024];
+  size_t   n = 0U;
+  while (is_symbol_char(p[n]) && n < sizeof(sym) - 1U) {
+    sym[n] = p[n];
+    ++n;
+  }
+  sym[n] = '\0';
+  if (!n || (p[n] != ' ' && p[n] != '\0')) {
+    fprintf(stderr, "error: expected a control index or symbol\n");
+    return NULL;
+  }
+
+  char*               end   = NULL;
+  const unsigned long index = strtoul(sym, &end, 10);
+  if (*end == '\0') {
+    if (index >= jalv->controls.n_controls) {
+      fprintf(stderr, "error: control index out of range\n");
+      return NULL;
+    }
+    control = jalv->controls.controls[index];
+  } else {
+    control = get_named_control(&jalv->controls, sym);
+  }
+
+  p += n;
+  while (*p == ' ') {
+    ++p;
+  }
+  *value = p;
+
+  if (!control && !strcmp(sym, "bypass")) {
+    *bypass = true;
+  } else if (!control) {
+    fprintf(stderr, "error: unknown control `%s'\n", sym);
+  }
+  return control;
+}
+
+/// "base INDEX|SYMBOL VALUE": a control's base under the automation (what presets
+/// and states store), the plugin's value left alone; a control the automation
+/// doesn't drive is set
+static void
+set_base(Jalv* const jalv, const char* const args)
+{
+  const char*    text    = NULL;
+  bool           bypass  = false;
+  Control* const control = command_control(jalv, args, &text, &bypass);
+  if (bypass) {
+    fprintf(stderr, "error: bypass has no base\n");
+  }
+  if (!control) {
+    return;
+  }
+
+  const int index = control_index(jalv, control);
+  if (!is_string_type(jalv, control->value_type) && index >= 0) {
+    char*        end   = NULL;
+    const double value = strtod(text, &end);
+    if (end == text) {
+      fprintf(stderr, "error: expected a number\n");
+      return;
+    }
+    if (jalv_automation_set_base(jalv, (uint32_t)index, (float)value)) {
+      return;
+    }
+  }
+  set_control(jalv, control, text);
+}
+
 bool
 zyn_process_command(Jalv* const jalv, const char* const line)
 {
   if (!strncmp(line, "set ", 4)) {
-    const char* p = line + 4;
-    while (*p == ' ') {
-      ++p;
+    const char*    text    = NULL;
+    bool           bypass  = false;
+    Control* const control = command_control(jalv, line + 4, &text, &bypass);
+    if (bypass) {
+      zyn_set_bypass(jalv, text);
+    } else if (control) {
+      set_control(jalv, control, text);
     }
-
-    Control* control = NULL;
-    char     sym[1024];
-    size_t   n = 0U;
-    while (is_symbol_char(p[n]) && n < sizeof(sym) - 1U) {
-      sym[n] = p[n];
-      ++n;
-    }
-    sym[n] = '\0';
-    if (!n || (p[n] != ' ' && p[n] != '\0')) {
-      fprintf(stderr, "error: expected a control index or symbol\n");
-      return false;
-    }
-
-    char*               end   = NULL;
-    const unsigned long index = strtoul(sym, &end, 10);
-    if (*end == '\0') {
-      if (index >= jalv->controls.n_controls) {
-        fprintf(stderr, "error: control index out of range\n");
-        return false;
-      }
-      control = jalv->controls.controls[index];
-    } else {
-      control = get_named_control(&jalv->controls, sym);
-    }
-
-    if (!control && !strcmp(sym, "bypass")) {
-      zyn_set_bypass(jalv, p + n);
-      return false;
-    }
-
-    if (!control) {
-      fprintf(stderr, "error: unknown control `%s'\n", sym);
-      return false;
-    }
-
-    p += n;
-    while (*p == ' ') {
-      ++p;
-    }
-    set_control(jalv, control, p);
     return false;
   }
 
   if (jalv_automation_command(jalv, line)) {
     // Timed automation: at/ramp/release, automation stats
+  } else if (!strncmp(line, "base ", 5)) {
+    set_base(jalv, line + 5);
   } else if (!strncmp(line, "bypass ", 7)) {
     zyn_set_bypass(jalv, line + 7);
   } else if (!strncmp(line, "save preset ", 12)) {
@@ -545,6 +598,10 @@ zyn_process_command(Jalv* const jalv, const char* const line)
             "  set INDEX VALUE   Set control value by control index\n"
             "  set SYMBOL VALUE  Set control value by symbol\n"
             "  SYMBOL=VALUE      Set control value by symbol\n"
+            "  base INDEX|SYMBOL VALUE\n"
+            "                    Set the base of an automated control: what presets\n"
+            "                    and states store, the plugin's value left alone\n"
+            "                    (a control the automation doesn't drive: set)\n"
             "  bypass 0|1        Soft bypass (inputs to outputs, crossfaded)\n"
             "  ui show|hide|toggle\n"
             "                    Show or hide the plugin UI window (GTK, -H)\n"

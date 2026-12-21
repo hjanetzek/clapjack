@@ -36,11 +36,15 @@ CASES = [
     # Ports only
     ("eg-amp", "http://lv2plug.in/plugins/eg-amp", ["-p"],
      ["controls", "monitors", "set 0 3", "gain=-6", "set gain 1.5", "controls",
-      "set 9 1", "set nosuch 1", "bogus"]),
+      "set 9 1", "set nosuch 1", "bogus",
+      # base: a port the automation doesn't drive is set
+      "base gain 2", "base 0 2.5", "controls", "base 9 1", "base nosuch 1", "base gain"]),
     # Properties of all types (int, long, float, double, bool, string, path)
     ("eg-params", "http://lv2plug.in/plugins/eg-params", [],
      ["controls", "monitors", "set 0 1", "set int 9", "float=0.25", "set double 2.5",
-      "set path /tmp/golden.wav", "set string hello", "controls"]),
+      "set path /tmp/golden.wav", "set string hello", "controls",
+      # base: properties not driven are set (strings too)
+      "base int 7", "base string base", "controls"]),
     # Property values growing from inline (at most a pointer's size) to
     # allocated ones, also through a state load: jalv crashed (any_value_set())
     ("eg-params-grow", "http://lv2plug.in/plugins/eg-params", [],

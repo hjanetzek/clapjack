@@ -16,4 +16,15 @@ error: control index out of range
 error: unknown control `nosuch'
 === bogus
 error: invalid command
+=== base gain 2
+=== base 0 2.5
+=== controls
+#CTR> 0#gain=2.500000
+bypass=0
+=== base 9 1
+error: control index out of range
+=== base nosuch 1
+error: unknown control `nosuch'
+=== base gain
+error: expected a number
 === exit 0

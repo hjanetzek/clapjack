@@ -13,11 +13,20 @@ zynthian parts sit in their own files with small hooks in upstream's:
 
 ## The protocol
 
-Commands (one per line): `set INDEX|SYMBOL VALUE`, `SYMBOL=VALUE`, `controls`, `monitors`,
+Commands (one per line): `set INDEX|SYMBOL VALUE`, `SYMBOL=VALUE`, `base INDEX|SYMBOL VALUE`, `controls`, `monitors`,
 `presets`, `preset`/`presetd`/`presetn URI`, `save preset [BANK_URI,]LABEL`, `save state DIR`,
 `load state PATH`, `bypass 0|1`, `ui show|hide|toggle` (GTK), `at`/`ramp`/`release`/`automation
 stats` (timed automation), `help`, `quit`. INDEX is the control's index (ports, then properties),
 not the port index.
+
+`base` is for controls the timed automation drives: jalv keeps a base for each automated port
+(the host's value from before the automation, or set while it runs), and `save preset`/`save
+state` store the base, not the automated value. `base` sets it without touching the plugin's value
+(a `set` would reach the plugin for one block, until the automation's next value, and become the
+base then). A port the automation doesn't drive is set, as with `set`; for a property it drives,
+`base` does nothing (the plugin's own state stores its properties). zynthian sends it when the user
+moves a modulated controller. Older jalvs answer `base` with `error: invalid command` on stderr
+and change nothing.
 
 Output: `#CTR> IDX#SYM=VAL` (control changes), `#MON> IDX#SYM=VAL` (outputs, with `-p`), `#PRS> URI
 (LABEL)`, `#STA> saved|loaded|error ...`, `#GUI> shown|hidden`, `#AUT> ...`, `bypass=N` after

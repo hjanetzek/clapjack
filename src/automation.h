@@ -141,6 +141,18 @@ jalv_automation_drives(const Jalv* jalv, uint32_t control_index);
 bool
 jalv_automation_port_base(const Jalv* jalv, uint32_t port_index, float* value);
 
+/**
+   Set the base of a control the automation drives now (main thread), without
+   touching the plugin's value: what presets and states store until the next
+   base, set, preset or state (a plain set would reach the plugin for a block,
+   until the automation's next value). For a property, nothing (the plugin's
+   state stores its properties: the automated value).
+
+   @return false if the automation doesn't drive the control (set it instead).
+*/
+bool
+jalv_automation_set_base(const Jalv* jalv, uint32_t control_index, float value);
+
 /// Properties: the value the plugin reported (main thread), where a ramp starts from
 void
 jalv_automation_plugin_value(const Jalv* jalv, uint32_t control_index, float value);

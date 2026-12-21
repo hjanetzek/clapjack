@@ -13,6 +13,9 @@ package's examples):
   lv2:default (tpi-quiet's "quiet"), and after a plain set from the value set;
 - "save state" / "save preset" store an automated port's base (the value set
   before or during the automation), not the automated value;
+- "base" sets that base without touching the plugin's value (a plain set would
+  reach the plugin for a block), a driven property's value stays, and a port
+  the automation doesn't drive is set;
 - a property SET and RELEASEd while bypassed reaches the plugin when the bypass
   ends, and the next ramp starts from it;
 - a patch:Put of the plugin (eg-params' answer to the patch:Get after a state
@@ -206,6 +209,108 @@ def check_saved_bases(args, checks):
     time.sleep(0.3)
     released = (saved("released"), preset("released"))
     checks.check("saved after a RELEASE: the value the port keeps", released == (42.0, 42.0), str(released))
+    rec.recording = False
+    rec.client.deactivate()
+    jalv.stop()
+
+
+def check_base_command(args, checks):
+    """S2, the host's side: "base" sets an automated port's base without touching its value"""
+    rec = StateRecorder("tpi-base")
+    work = tempfile.mkdtemp(prefix="jalv-base-")
+    area = Area()
+    os.environ["PWD"] = work  # "save preset" writes into PWD (zynthian runs jalv there)
+    cwd = os.getcwd()
+    os.chdir(work)
+    try:
+        jalv = Jalv(args.jalv, area, name="tpi-base")
+    finally:
+        os.chdir(cwd)
+    rec.client.activate()
+    rec.connect(jalv)
+    rec.recording = True
+
+    def saved(name):
+        path = os.path.join(work, name)
+        t = time.monotonic()
+        jalv.cmd(f"save state {path}")
+        jalv.wait_line("#STA>", since=t)
+        state = state_port_value(os.path.join(path, "state.ttl"), "ctl")
+        t = time.monotonic()
+        jalv.cmd(f"save preset {name}")
+        line = jalv.wait_line("#PRS> file://", since=t)
+        preset = state_port_value(line.split()[1][len("file://"):], "ctl") if line else None
+        return state, preset
+
+    def values(which, start):
+        """The output's values (0 ctl, 1 param) in the blocks from frame start on"""
+        return {v for f0, n, *bufs in rec.cycles if f0 >= start for v in bufs[which][:n]}
+
+    def errors(t):
+        return [line for line in jalv.output_since(t) if "error" in line]
+
+    jalv.cmd("set ctl 10")
+    time.sleep(0.2)
+
+    # Held by the automation: the base changes, the plugin's value doesn't
+    area.write(0, [(TPI_SET, TPI_ASAP, CTL, 200.0, 0, 0, 0)])
+    time.sleep(0.2)
+    start, t = rec.frame_now(), time.monotonic()
+    jalv.cmd("base ctl 60")
+    time.sleep(0.3)
+    got = values(0, start)
+    checks.check("base while held: the plugin's value stays", got == {200.0}, str(sorted(got)))
+    checks.check("base while held: no error", not errors(t), str(errors(t)))
+    base = saved("held")
+    checks.check("base while held: state and preset store it", base == (60.0, 60.0), str(base))
+
+    # By index, while a ramp runs; a later record keeps it
+    area.write(0, [(TPI_RAMP, TPI_ASAP, CTL, 400.0, 0, 0, 1000000)])
+    time.sleep(0.2)
+    jalv.cmd(f"base {CTL} 70")
+    time.sleep(0.2)
+    start = rec.frame_now()
+    area.write(0, [(TPI_RAMP, TPI_ASAP, CTL, 300.0, 0, 0, 300000)])
+    time.sleep(0.5)
+    ramped = rec.value_at(0, rec.frame_now() - rec.client.blocksize * 2)
+    jumped = sorted(v for v in values(0, start) if v <= 100.0)
+    base = saved("ramping")
+    checks.check("base by index while ramping, a new ramp after it: the base kept",
+                 base == (70.0, 70.0) and ramped == 300.0 and not jumped,
+                 f"{base}, plugin {ramped}, values near the base {jumped[:5]}")
+
+    # What "base" avoids: a plain set reaches the plugin for a block (not a check)
+    start = rec.frame_now()
+    jalv.cmd("set ctl 80")
+    time.sleep(0.3)
+    print(f"info: a plain set while held reached the plugin: {80.0 in values(0, start)}", file=sys.stderr)
+
+    # A property the automation drives: nothing (presets store the plugin's state)
+    area.write(0, [(TPI_SET, TPI_ASAP, PARAM, 0.25, 0, 0, 0)])
+    time.sleep(0.2)
+    start, t = rec.frame_now(), time.monotonic()
+    jalv.cmd(f"base {PARAM} 0.75")
+    time.sleep(0.3)
+    got = values(1, start)
+    checks.check("base of a driven property: the plugin's value stays, no error",
+                 got == {0.25} and not errors(t), f"{sorted(got)} {errors(t)}")
+
+    # Not driven (released): as set
+    area.write(0, [(TPI_RELEASE, TPI_ASAP, CTL, 0.0, 0, 0, 0)])
+    time.sleep(0.2)
+    jalv.cmd("base ctl 15")
+    time.sleep(0.3)
+    now = rec.value_at(0, rec.frame_now() - rec.client.blocksize * 2)
+    base = saved("released")
+    checks.check("base of a port not driven: set", now == 15.0 and base == (15.0, 15.0),
+                 f"plugin {now}, saved {base}")
+
+    # Errors as for set
+    t = time.monotonic()
+    jalv.cmd("base nosuch 1")
+    jalv.cmd("base ctl")
+    time.sleep(0.3)
+    checks.check("base of an unknown control, without a value: errors", len(errors(t)) == 2, str(errors(t)))
     rec.recording = False
     rec.client.deactivate()
     jalv.stop()
@@ -423,12 +528,13 @@ def check_unset_default(args, checks):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--jalv", default="jalv")
-    parser.add_argument("--only", help="run one part: s1, s2, bypass, put, s3")
+    parser.add_argument("--only", help="run one part: s1, s2, base, bypass, put, s3")
     args = parser.parse_args()
     args.jalv = os.path.abspath(args.jalv) if os.sep in args.jalv else args.jalv
 
     checks = Checks()
-    parts = {"s1": check_ramp_starts, "s2": check_saved_bases, "bypass": check_bypass_release,
+    parts = {"s1": check_ramp_starts, "s2": check_saved_bases, "base": check_base_command,
+             "bypass": check_bypass_release,
              "put": check_put_echo, "s3": check_unset_default}
     for name, part in parts.items():
         if not args.only or args.only == name:
