@@ -81,8 +81,9 @@ jalv_automation_events(const JalvProcess* proc, uint32_t* n);
 
 /**
    The plugin didn't run in this cycle (soft bypass): the properties' patch:Set
-   events of jalv_automation_events() are lost. The automated properties' values
-   are sent again in the first cycle the plugin runs (process thread).
+   events of jalv_automation_events() are lost. The automated properties' values,
+   and the values properties released while bypassed keep, are sent again in
+   the first cycle the plugin runs (process thread).
 */
 void
 jalv_automation_bypassed(JalvProcess* proc);

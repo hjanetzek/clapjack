@@ -10,7 +10,9 @@ With tpi-probe.lv2 (test/tpi-probe.lv2: tpi-probe and tpi-quiet):
 - a first ramp of a property the plugin never reported starts from its
   lv2:default (tpi-quiet's "quiet"), and after a plain set from the value set;
 - "save state" / "save preset" store an automated port's base (the value set
-  before or during the automation), not the automated value.
+  before or during the automation), not the automated value;
+- a property SET and RELEASEd while bypassed reaches the plugin when the bypass
+  ends, and the next ramp starts from it.
 
 Needs JACK-Client (python3 -m jack) and a JACK server; x86-64 (the area is
 written from Python, as in test_automation_e2e.py).
@@ -30,7 +32,7 @@ from array import array
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_automation_e2e import (  # noqa: E402
-    CTL, TPI_ASAP, TPI_FRAMES, TPI_RAMP, TPI_RELEASE, TPI_SET, Area, Checks, Jalv, Recorder)
+    CTL, PARAM, TPI_ASAP, TPI_FRAMES, TPI_RAMP, TPI_RELEASE, TPI_SET, Area, Checks, Jalv, Recorder)
 
 # tpi-quiet: tpi-probe with the property "quiet" (lv2:default 50, never reported)
 QUIET_PROBE = "urn:jalv-test:tpi-quiet"
@@ -191,15 +193,75 @@ def check_saved_bases(args, checks):
     jalv.stop()
 
 
+def check_bypass_release(args, checks):
+    """Edge 1: a property SET and RELEASEd while bypassed reaches the plugin afterwards"""
+    rec = StateRecorder("tpi-e1")
+    rate = rec.rate
+    lead = int(0.1 * rate)
+    bs = rec.client.blocksize
+    area = Area()
+    jalv = Jalv(args.jalv, area, name="tpi-e1")
+    rec.client.activate()
+    rec.connect(jalv)
+    rec.recording = True
+    # zynthian's unbind: a SET of the base, then the RELEASE; both while bypassed, the
+    # RELEASE in the SET's cycle, or in a later one
+    for value, later in ((20.0, False), (25.0, True)):
+        what = "a later cycle" if later else "the same cycle"
+        F = rec.frame_now() + lead
+        area.write(0, [(TPI_SET, TPI_FRAMES, PARAM, 11.0, 0, F, 0)])
+        time.sleep((F - rec.frame_now()) / rate + 0.1)
+        area.write(0, [(TPI_RELEASE, TPI_ASAP, PARAM, 0.0, 0, 0, 0)])
+        time.sleep(0.1)
+        jalv.cmd("bypass 1")
+        time.sleep(0.2)
+        G = rec.frame_now() + lead
+        if later:
+            area.write(0, [(TPI_SET, TPI_FRAMES, PARAM, value, 0, G, 0)])
+            time.sleep((G - rec.frame_now()) / rate + 0.1)
+            area.write(0, [(TPI_RELEASE, TPI_ASAP, PARAM, 0.0, 0, 0, 0)])
+        else:
+            area.write(0, [(TPI_SET, TPI_FRAMES, PARAM, value, 0, G, 0),
+                           (TPI_RELEASE, TPI_FRAMES, PARAM, 0.0, 0, G + bs // 2, 0)])
+        time.sleep((G - rec.frame_now()) / rate + 0.2)
+        t_end = time.monotonic()
+        jalv.cmd("bypass 0")
+        time.sleep(0.3)
+        got = rec.value_at(1, rec.frame_now() - bs)
+        checks.check(f"a property SET and RELEASEd ({what}) while bypassed reaches the plugin when the "
+                     "bypass ends", got == value, f"param {got}")
+        echoes = [line for line in jalv.output_since(t_end) if line.startswith("#CTR> 1#param")]
+        checks.check(f"its value sent again after the bypass has no #CTR> echo ({what})", not echoes,
+                     str(echoes[:3]))
+
+        # The next ramp starts from the plugin's value: no step at its start
+        dur = 300000
+        n_dur = dur * rate / 1e6
+        K = rec.frame_now() + lead
+        area.write(0, [(TPI_RAMP, TPI_FRAMES, PARAM, value + 100.0, 0, K, dur)])
+        time.sleep((K - rec.frame_now()) / rate + dur / 1e6 + 0.1)
+        area.write(0, [(TPI_RELEASE, TPI_ASAP, PARAM, 0.0, 0, 0, 0)])
+        before = rec.value_at(1, K - 1)
+        worst = ramp_start_error(rec, 1, K, before if before is not None else 0.0, value + 100.0, n_dur)
+        step = 100.0 * bs / n_dur
+        checks.check(f"the next ramp starts from the plugin's value ({what})",
+                     before == value and worst is not None and worst < step + 0.01,
+                     f"plugin {before} before it, worst {worst} off the line from there")
+        time.sleep(0.1)
+    rec.recording = False
+    rec.client.deactivate()
+    jalv.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--jalv", default="jalv")
-    parser.add_argument("--only", help="run one part: s1, s2")
+    parser.add_argument("--only", help="run one part: s1, s2, bypass")
     args = parser.parse_args()
     args.jalv = os.path.abspath(args.jalv) if os.sep in args.jalv else args.jalv
 
     checks = Checks()
-    parts = {"s1": check_ramp_starts, "s2": check_saved_bases}
+    parts = {"s1": check_ramp_starts, "s2": check_saved_bases, "bypass": check_bypass_release}
     for name, part in parts.items():
         if not args.only or args.only == name:
             part(args, checks)

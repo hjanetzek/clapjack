@@ -48,6 +48,8 @@ typedef struct {
   bool    log;        ///< Geometric ramp
   bool    sent_valid; ///< sent is set
   bool    released;   ///< Ports: released in this cycle (its value goes to the frontend)
+  bool    resend;     ///< Properties: released, the kept value not sent yet (bypassed)
+  float   kept;       ///< Properties: the value kept at the RELEASE
   // What the target is (made in the main thread when the area is attached: the
   // process thread doesn't see the controls)
   bool     valid;     ///< A writable control port or numeric property
@@ -441,19 +443,24 @@ apply_record(JalvAutomation* const  aut,
     // block starts from then on (a late one at this block's start, by now)
     break;
   case TPI_RELEASE:
+    if (t->active && is_prop) {
+      // Released: from now on the property is the plugin's (a set, a preset, the
+      // plugin UI change it and the plugin reports it), and the next ramp starts
+      // from what it reported last, not from the last automated value. It keeps
+      // the value sent last; if that was lost (bypassed: the plugin didn't run),
+      // its value now, sent when the plugin runs again
+      t->kept   = t->sent_valid ? t->sent : current_value(aut, t, at, &known);
+      t->resend = !t->sent_valid;
+      __atomic_store(&t->plugin, &t->kept, __ATOMIC_RELAXED);
+      __atomic_store_n(&t->plugin_valid, true, __ATOMIC_RELEASE);
+      t->sent_valid = false;
+    }
     if (t->active) {
       t->v0 = t->v1 = current_value(aut, t, at, &known);
       t->a0 = t->a1 = at;
       t->released = !is_prop;
     }
     __atomic_store_n(&t->active, false, __ATOMIC_RELAXED);
-    if (is_prop && t->sent_valid) {
-      // Released: from now on the property is the plugin's (a set, a preset, the
-      // plugin UI change it and the plugin reports it), and the next ramp starts
-      // from what it reported last, not from the last automated value
-      __atomic_store(&t->plugin, &t->sent, __ATOMIC_RELAXED);
-      t->sent_valid = false;
-    }
     // The plugin's echoes of the last automated value come in this block or the
     // next one (the process thread marks them as it forwards them)
     t->hold_until = aut->abs_f0 + 2 * (int64_t)nframes;
@@ -469,12 +476,18 @@ apply_record(JalvAutomation* const  aut,
 }
 
 /// The automated targets' values at the cycle start: control ports set, ramping
-/// properties a patch:Set at frame 0 (if their value changed)
+/// properties a patch:Set at frame 0 (if their value changed), released ones the
+/// value they keep if the plugin didn't get it
 static void
-sample_segments(JalvAutomation* const aut)
+sample_segments(JalvAutomation* const aut, const uint32_t nframes)
 {
   for (uint32_t i = 0U; i < aut->n_targets; ++i) {
     Target* const t = &aut->targets[i];
+    if (t->resend && !t->active) {
+      add_event(aut, 0U, i, t->kept);
+      t->resend     = false;
+      t->hold_until = aut->abs_f0 + 2 * (int64_t)nframes; // its echo isn't news
+    }
     if (!t->active) {
       continue;
     }
@@ -564,7 +577,7 @@ jalv_automation_run(JalvProcess* const proc,
     int64_t   frame = 0;
     const int slot  = tpi_next_due(aut->views, TPI_WRITERS, &cycle, &frame);
     if (!sampled && (slot < 0 || frame > 0)) {
-      sample_segments(aut);
+      sample_segments(aut, nframes);
       sampled = true;
     }
     if (slot < 0) {
@@ -585,7 +598,7 @@ jalv_automation_run(JalvProcess* const proc,
     atomic_fetch_add_explicit(&ring->applied, 1U, memory_order_relaxed);
   }
   if (!sampled) {
-    sample_segments(aut);
+    sample_segments(aut, nframes);
   }
 
   sort_events(aut);
@@ -603,6 +616,14 @@ jalv_automation_bypassed(JalvProcess* const proc)
     Target* const t = &aut->targets[i];
     if (t->active && t->is_prop) {
       t->sent_valid = false; // Sent again when the plugin runs
+    }
+  }
+  // Released in this cycle (or kept values sent again in it): what they keep is
+  // sent when the plugin runs
+  for (uint32_t e = 0U; e < aut->n_events; ++e) {
+    Target* const t = &aut->targets[aut->events[e].control];
+    if (!t->active) {
+      t->resend = true;
     }
   }
 }
