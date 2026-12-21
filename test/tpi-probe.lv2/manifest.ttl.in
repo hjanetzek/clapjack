@@ -8,3 +8,8 @@
 	a lv2:Plugin ;
 	lv2:binary <tpi_probe@LIB_EXT@> ;
 	rdfs:seeAlso <tpi-probe.ttl> .
+
+<urn:jalv-test:tpi-quiet>
+	a lv2:Plugin ;
+	lv2:binary <tpi_probe@LIB_EXT@> ;
+	rdfs:seeAlso <tpi-probe.ttl> .

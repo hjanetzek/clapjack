@@ -5,6 +5,7 @@
 #define JALV_AUTOMATION_H
 
 #include "attributes.h"
+#include "control.h"
 #include "process.h"
 #include "types.h"
 
@@ -127,6 +128,11 @@ jalv_automation_drives(const Jalv* jalv, uint32_t control_index);
 /// Properties: the value the plugin reported (main thread), where a ramp starts from
 void
 jalv_automation_plugin_value(const Jalv* jalv, uint32_t control_index, float value);
+
+/// Properties: the host set a value (main thread), where a ramp starts from if
+/// the plugin doesn't report it
+void
+jalv_automation_host_value(const Jalv* jalv, const Control* control);
 
 /**
    Run a command line command of the automation, if it is one.

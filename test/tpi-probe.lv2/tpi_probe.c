@@ -6,9 +6,13 @@
 // - ctl_out: the control port ctl as read at the start of run();
 // - param_out: the parameter param, applying each patch:Set at its frame;
 // - cv_out: a copy of the CV input (0 if not connected);
-// - runs_out: the frame's index within its run() (0 where a run starts).
+// - runs_out: the frame's index within its run() (0 where a run starts);
+// - quiet_out (tpi-quiet): the parameter quiet, applying each patch:Set at
+//   its frame.
 // A patch:Set of param is echoed on notify (as many plugins do), and a
-// patch:Get answered with the current value.
+// patch:Get answered with the current value. quiet starts at its lv2:default
+// (50) and is never reported (as plugins that don't echo). tpi-quiet is the
+// same plugin, with quiet as its property (tpi-probe.ttl).
 
 #include "lv2/atom/atom.h"
 #include "lv2/atom/forge.h"
@@ -23,9 +27,12 @@
 #include <string.h>
 
 #define PROBE_URI "urn:jalv-test:tpi-probe"
+#define QUIET_PROBE_URI "urn:jalv-test:tpi-quiet"
 #define PARAM_URI PROBE_URI "#param"
+#define QUIET_URI PROBE_URI "#quiet"
+#define QUIET_DEFAULT 50.0f
 
-enum { P_CTL, P_CONTROL, P_NOTIFY, P_CTL_OUT, P_PARAM_OUT, P_CV, P_CV_OUT, P_RUNS_OUT, N_PORTS };
+enum { P_CTL, P_CONTROL, P_NOTIFY, P_CTL_OUT, P_PARAM_OUT, P_CV, P_CV_OUT, P_RUNS_OUT, P_QUIET_OUT, N_PORTS };
 
 typedef struct {
   LV2_URID atom_Float;
@@ -38,6 +45,7 @@ typedef struct {
   LV2_URID patch_property;
   LV2_URID patch_value;
   LV2_URID param;
+  LV2_URID quiet;
 } Urids;
 
 typedef struct {
@@ -49,9 +57,11 @@ typedef struct {
   const float*             cv;
   float*                   cv_out;
   float*                   runs_out;
+  float*                   quiet_out;
   LV2_Atom_Forge           forge;
   Urids                    urids;
   float                    param;
+  float                    quiet;
 } Probe;
 
 static LV2_Handle
@@ -85,6 +95,8 @@ instantiate(const LV2_Descriptor*     descriptor,
   u->patch_property = map->map(map->handle, LV2_PATCH__property);
   u->patch_value    = map->map(map->handle, LV2_PATCH__value);
   u->param          = map->map(map->handle, PARAM_URI);
+  u->quiet          = map->map(map->handle, QUIET_URI);
+  self->quiet       = QUIET_DEFAULT;
   lv2_atom_forge_init(&self->forge, map);
   return self;
 }
@@ -102,6 +114,7 @@ connect_port(LV2_Handle instance, uint32_t port, void* data)
   case P_CV: self->cv = (const float*)data; break;
   case P_CV_OUT: self->cv_out = (float*)data; break;
   case P_RUNS_OUT: self->runs_out = (float*)data; break;
+  case P_QUIET_OUT: self->quiet_out = (float*)data; break;
   default: break;
   }
 }
@@ -129,6 +142,22 @@ fill(float* const out, const uint32_t from, const uint32_t to, const float value
   }
 }
 
+/// A patch:Set's value as a float
+static float
+value_of(const Urids* const u, const LV2_Atom* const value, const float fallback)
+{
+  if (value->type == u->atom_Float) {
+    return ((const LV2_Atom_Float*)value)->body;
+  }
+  if (value->type == u->atom_Double) {
+    return (float)((const LV2_Atom_Double*)value)->body;
+  }
+  if (value->type == u->atom_Int) {
+    return (float)((const LV2_Atom_Int*)value)->body;
+  }
+  return fallback;
+}
+
 static void
 run(LV2_Handle instance, uint32_t n_samples)
 {
@@ -151,8 +180,9 @@ run(LV2_Handle instance, uint32_t n_samples)
     LV2_Atom_Forge_Frame seq;
     lv2_atom_forge_sequence_head(&self->forge, &seq, 0);
 
-    // The parameter, changing at each patch:Set's frame
-    uint32_t pos = 0;
+    // The parameters, changing at each patch:Set's frame
+    uint32_t pos  = 0;
+    uint32_t qpos = 0;
     if (self->control) {
       LV2_ATOM_SEQUENCE_FOREACH (self->control, ev) {
         if (ev->body.type != u->atom_Object) {
@@ -170,15 +200,14 @@ run(LV2_Handle instance, uint32_t n_samples)
           if (property && property->type == u->atom_URID &&
               ((const LV2_Atom_URID*)property)->body == u->param && value) {
             fill(self->param_out, pos, frame, self->param);
-            pos = frame;
-            if (value->type == u->atom_Float) {
-              self->param = ((const LV2_Atom_Float*)value)->body;
-            } else if (value->type == u->atom_Double) {
-              self->param = (float)((const LV2_Atom_Double*)value)->body;
-            } else if (value->type == u->atom_Int) {
-              self->param = (float)((const LV2_Atom_Int*)value)->body;
-            }
+            pos         = frame;
+            self->param = value_of(u, value, self->param);
             send_param(self, frame < n_samples ? frame : n_samples - 1);
+          } else if (property && property->type == u->atom_URID &&
+                     ((const LV2_Atom_URID*)property)->body == u->quiet && value) {
+            fill(self->quiet_out, qpos, frame, self->quiet);
+            qpos        = frame;
+            self->quiet = value_of(u, value, self->quiet);
           }
         } else if (obj->body.otype == u->patch_Get) {
           send_param(self, frame < n_samples ? frame : n_samples - 1);
@@ -186,9 +215,11 @@ run(LV2_Handle instance, uint32_t n_samples)
       }
     }
     fill(self->param_out, pos, n_samples, self->param);
+    fill(self->quiet_out, qpos, n_samples, self->quiet);
     lv2_atom_forge_pop(&self->forge, &seq);
   } else {
     fill(self->param_out, 0, n_samples, self->param);
+    fill(self->quiet_out, 0, n_samples, self->quiet);
   }
 }
 
@@ -198,11 +229,12 @@ cleanup(LV2_Handle instance)
   free(instance);
 }
 
-static const LV2_Descriptor descriptor = {
-  PROBE_URI, instantiate, connect_port, NULL, run, NULL, cleanup, NULL};
+static const LV2_Descriptor descriptors[] = {
+  {PROBE_URI, instantiate, connect_port, NULL, run, NULL, cleanup, NULL},
+  {QUIET_PROBE_URI, instantiate, connect_port, NULL, run, NULL, cleanup, NULL}};
 
 LV2_SYMBOL_EXPORT const LV2_Descriptor*
 lv2_descriptor(uint32_t index)
 {
-  return index == 0 ? &descriptor : NULL;
+  return index < 2U ? &descriptors[index] : NULL;
 }

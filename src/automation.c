@@ -5,6 +5,7 @@
 
 #include "automation.h"
 
+#include "any_value.h"
 #include "comm.h"
 #include "control.h"
 #include "jalv.h"
@@ -55,6 +56,7 @@ typedef struct {
   LV2_URID property;  ///< The property (a property)
   float    plugin;    ///< Properties: the value last reported by the plugin (main thread;
                       ///< the process thread at a RELEASE: what it sent)
+  bool     plugin_valid; ///< plugin is known (its default, a report or a host set)
 } Target;
 
 struct JalvAutomationImpl {
@@ -146,6 +148,13 @@ automation_new(Jalv* const       jalv,
                  control->value_type != jalv->forge.String &&
                  control->value_type != jalv->forge.URID &&
                  control->value_type != 0;
+      // Where a first ramp starts before the plugin reports the property: the value
+      // the host knows (reported, set, or the lv2:default from its description)
+      if (control->value.type && control->value.type != jalv->forge.String &&
+          control->value.type != jalv->forge.Path) {
+        t->plugin       = (float)any_value_number(&control->value, &jalv->forge);
+        t->plugin_valid = true;
+      }
     }
   }
   aut->controls_buf   = jalv->process.controls_buf;
@@ -305,10 +314,15 @@ segment_value(const Target* const t, const int64_t x)
     t->v0, t->v1, (double)(x - t->a0) / (double)(t->a1 - t->a0), t->log);
 }
 
-/// The control's value now: of its segment at x, else the plugin's
+/// The control's value now: of its segment at x, else the plugin's (known: false
+/// for a property without a default the plugin never reported)
 static float
-current_value(const JalvAutomation* const aut, const Target* const t, const int64_t x)
+current_value(const JalvAutomation* const aut,
+              const Target* const         t,
+              const int64_t               x,
+              bool* const                 known)
 {
+  *known = true;
   if (t->active) {
     return segment_value(t, x);
   }
@@ -318,8 +332,10 @@ current_value(const JalvAutomation* const aut, const Target* const t, const int6
   if (t->sent_valid) {
     return t->sent;
   }
+  // (the main thread writes them: the value first, then that it is valid)
+  *known = __atomic_load_n(&t->plugin_valid, __ATOMIC_ACQUIRE);
   float plugin = 0.0f;
-  __atomic_load(&t->plugin, &plugin, __ATOMIC_RELAXED); // (the main thread writes it)
+  __atomic_load(&t->plugin, &plugin, __ATOMIC_RELAXED);
   return plugin;
 }
 
@@ -363,15 +379,17 @@ apply_record(JalvAutomation* const  aut,
   Target* const          t       = &aut->targets[ev->target];
   const bool             is_prop = t->is_prop;
   const int64_t          at      = aut->abs_f0 + frame;
+  bool                   known   = true;
 
   switch (ev->kind) {
   case TPI_SET:
   case TPI_RAMP:
-    if (ev->kind == TPI_RAMP && ev->dur_us) {
-      // From the value it has at the ramp's start to the record's value
+    t->v0 = current_value(aut, t, at, &known);
+    if (ev->kind == TPI_RAMP && ev->dur_us && known) {
+      // From the value it has at the ramp's start to the record's value (a
+      // property nobody knows the value of: a step to it, a SET)
       const int64_t dur =
         (int64_t)((double)ev->dur_us * aut->sample_rate / 1e6 + 0.5);
-      t->v0 = current_value(aut, t, at);
       t->v1 = ev->value;
       t->a0 = at;
       t->a1 = at + (dur > 0 ? dur : 0);
@@ -397,7 +415,7 @@ apply_record(JalvAutomation* const  aut,
     break;
   case TPI_RELEASE:
     if (t->active) {
-      t->v0 = t->v1 = current_value(aut, t, at);
+      t->v0 = t->v1 = current_value(aut, t, at, &known);
       t->a0 = t->a1 = at;
       t->released = !is_prop;
     }
@@ -593,6 +611,25 @@ jalv_automation_plugin_value(const Jalv* const jalv,
   if (aut && control_index < aut->n_targets) {
     float v = value;
     __atomic_store(&aut->targets[control_index].plugin, &v, __ATOMIC_RELAXED);
+    __atomic_store_n(&aut->targets[control_index].plugin_valid, true, __ATOMIC_RELEASE);
+  }
+}
+
+void
+jalv_automation_host_value(const Jalv* const jalv, const Control* const control)
+{
+  const JalvAutomation* const aut  = get_automation(jalv);
+  const uint32_t              type = control->value.type;
+  if (!aut || control->type != PROPERTY || !type || type == jalv->forge.String ||
+      type == jalv->forge.Path || type == jalv->forge.URI) {
+    return;
+  }
+  for (uint32_t i = 0U; i < aut->n_targets; ++i) {
+    if (jalv->controls.controls[i] == control) {
+      jalv_automation_plugin_value(
+        jalv, i, (float)any_value_number(&control->value, &jalv->forge));
+      return;
+    }
   }
 }
 

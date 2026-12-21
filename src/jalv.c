@@ -4,6 +4,7 @@
 #include "jalv.h"
 
 #include "any_value.h"
+#include "automation.h"
 #include "backend.h"
 #include "comm.h"
 #include "control.h"
@@ -368,6 +369,10 @@ jalv_set_control(Jalv* const       jalv,
     jalv_write_control(jalv->process.ui_to_plugin,
                        control->id.index,
                        any_value_number(&control->value, &jalv->forge));
+  }
+
+  if (control->type == PROPERTY) {
+    jalv_automation_host_value(jalv, control); // a ramp starts from it
   }
 
   if (control->type == PROPERTY && jalv->process.control_in != UINT32_MAX) {

@@ -250,7 +250,8 @@ class OrderWriter:
 
 
 class Jalv:
-    def __init__(self, path, area, name="tpi-probe", order=False, metadata=False):
+    def __init__(self, path, area, name="tpi-probe", order=False, metadata=False,
+                 uri="urn:jalv-test:tpi-probe"):
         args = [path, "-n", name]
         if metadata:
             args.append("--jack-metadata")
@@ -260,7 +261,7 @@ class Jalv:
             pass_fds = (area.fd,)
         if order:
             args.append("--automation-order")
-        args.append("urn:jalv-test:tpi-probe")
+        args.append(uri)
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1, pass_fds=pass_fds)
         self.lines = []
