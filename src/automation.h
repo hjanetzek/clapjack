@@ -105,8 +105,10 @@ jalv_automation_forge(const JalvProcess* proc,
    Forward an output event of the plugin to the UI (process thread), as
    jalv_write_event(): a patch:Set of an automated property (automated now, or
    released in this block or the one before) as an AUTOMATED_EVENT_TRANSFER,
-   which the frontend doesn't report (#CTR>). Decided here, when the plugin
-   writes it: the main thread reads the ring much later.
+   which the frontend doesn't report (#CTR>). A patch:Put with automated
+   properties in its body goes as two: the others (reported), and the automated
+   ones (not reported). Decided here, when the plugin writes it: the main thread
+   reads the ring much later.
 */
 ZixStatus
 jalv_automation_write_event(JalvProcess* proc,

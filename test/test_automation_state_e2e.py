@@ -6,13 +6,17 @@
 keeps: where ramps start, what presets and states store, soft bypass, and
 which plugin reports are echoes (zynthian's "base" and "effective" values).
 
-With tpi-probe.lv2 (test/tpi-probe.lv2: tpi-probe and tpi-quiet):
+With tpi-probe.lv2 (test/tpi-probe.lv2: tpi-probe and tpi-quiet) and, for the
+patch:Put check, eg-params (the lv2 package's examples):
 - a first ramp of a property the plugin never reported starts from its
   lv2:default (tpi-quiet's "quiet"), and after a plain set from the value set;
 - "save state" / "save preset" store an automated port's base (the value set
   before or during the automation), not the automated value;
 - a property SET and RELEASEd while bypassed reaches the plugin when the bypass
-  ends, and the next ramp starts from it.
+  ends, and the next ramp starts from it;
+- a patch:Put of the plugin (eg-params' answer to the patch:Get after a state
+  load) prints no #CTR> for the automated properties in it, and does for the
+  others.
 
 Needs JACK-Client (python3 -m jack) and a JACK server; x86-64 (the area is
 written from Python, as in test_automation_e2e.py).
@@ -38,6 +42,7 @@ from test_automation_e2e import (  # noqa: E402
 QUIET_PROBE = "urn:jalv-test:tpi-quiet"
 QUIET = 1  # its control index
 QUIET_DEFAULT = 50.0
+EG_PARAMS = "http://lv2plug.in/plugins/eg-params"
 
 
 class StateRecorder(Recorder):
@@ -84,6 +89,15 @@ def state_port_value(path, symbol):
     if not m:
         m = re.search(r'pset:value\s+([-0-9.eE]+)\s*;\s*lv2:symbol "%s"' % re.escape(symbol), text)
     return float(m.group(1)) if m else None
+
+
+def wait_for(pred, timeout=2.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(0.02)
+    return False
 
 
 def check_ramp_starts(args, checks):
@@ -253,15 +267,78 @@ def check_bypass_release(args, checks):
     jalv.stop()
 
 
+def check_put_echo(args, checks):
+    """Edge 2: in a patch:Put of the plugin, automated properties are echoes, the others news"""
+    import subprocess
+    import threading
+
+    work = tempfile.mkdtemp(prefix="jalv-e2-")
+    proc = subprocess.Popen([args.jalv, "-n", "eg-e2", EG_PARAMS], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    lines = []
+    lock = threading.Lock()
+
+    def reader():
+        for line in proc.stdout:
+            with lock:
+                lines.append((time.monotonic(), line.rstrip("\n")))
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    def cmd(line):
+        proc.stdin.write(line + "\n")
+        proc.stdin.flush()
+
+    def since(t):
+        with lock:
+            return [line for ts, line in lines if ts >= t]
+
+    if not wait_for(lambda: any(line.strip() == ">" for line in since(0)), 10):
+        checks.check("eg-params starts", False, "\n".join(since(0)[-5:]))
+        proc.kill()
+        return
+    cmd("controls")
+    wait_for(lambda: any(line.startswith("bypass=") for line in since(0)))
+    index = {m.group(2): int(m.group(1)) for m in
+             (re.match(r"#CTR> (\d+)#(\w+)=", line) for line in since(0)) if m}
+    f, d = index.get("float"), index.get("double")
+    if f is None or d is None:
+        checks.check("eg-params has float and double", False, str(index))
+        proc.kill()
+        return
+    # float automated (held), double set plainly
+    cmd(f"at +1000 set {f} 0.5")
+    cmd("set double 2.5")
+    time.sleep(0.3)
+    cmd(f"save state {work}")
+    wait_for(lambda: any(line.startswith("#STA> saved") for line in since(0)))
+    # The state load's patch:Get: eg-params answers with a patch:Put of all its properties
+    t = time.monotonic()
+    cmd(f"load state {work}")
+    time.sleep(0.5)
+    out = [line for line in since(t) if line.startswith("#CTR>")]
+    automated = [line for line in out if line.startswith(f"#CTR> {f}#float")]
+    others = [line for line in out if line.startswith(f"#CTR> {d}#double")]
+    checks.check("patch:Put: no #CTR> echo of an automated property", not automated, str(automated))
+    checks.check("patch:Put: the other properties are reported", others == [f"#CTR> {d}#double=2.500000"],
+                 str(out))
+    cmd("quit")
+    try:
+        proc.wait(5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--jalv", default="jalv")
-    parser.add_argument("--only", help="run one part: s1, s2, bypass")
+    parser.add_argument("--only", help="run one part: s1, s2, bypass, put")
     args = parser.parse_args()
     args.jalv = os.path.abspath(args.jalv) if os.sep in args.jalv else args.jalv
 
     checks = Checks()
-    parts = {"s1": check_ramp_starts, "s2": check_saved_bases, "bypass": check_bypass_release}
+    parts = {"s1": check_ramp_starts, "s2": check_saved_bases, "bypass": check_bypass_release,
+             "put": check_put_echo}
     for name, part in parts.items():
         if not args.only or args.only == name:
             part(args, checks)

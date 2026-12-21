@@ -36,6 +36,10 @@
 /// Most records read per cycle (bounds the time spent in the process thread)
 #define MAX_RECORDS_PER_CYCLE 4096U
 
+/// Largest patch:Put of the plugin split into its echoes and its news (bytes,
+/// each part); a larger one goes to the frontend as it is
+#define PUT_PART_SIZE 4096U
+
 /// A control's automation state (process thread)
 typedef struct {
   int64_t a0;         ///< Segment start (absolute frame)
@@ -78,6 +82,8 @@ struct JalvAutomationImpl {
   LV2_URID      patch_Set;
   LV2_URID      patch_property;
   LV2_URID      patch_value;
+  LV2_URID      patch_Put;
+  LV2_URID      patch_body;
 
   // Process thread
   int64_t             abs_f0;   ///< Frame time of the cycle, not wrapping
@@ -90,6 +96,9 @@ struct JalvAutomationImpl {
 
   // Command line thread
   bool cli_claimed;
+
+  // Process thread: a patch:Put of the plugin, split (aligned as atoms)
+  uint64_t put_parts[2][PUT_PART_SIZE / sizeof(uint64_t)];
 };
 
 static JalvAutomation*
@@ -168,6 +177,8 @@ automation_new(Jalv* const       jalv,
   aut->patch_Set      = jalv->urids.patch_Set;
   aut->patch_property = jalv->urids.patch_property;
   aut->patch_value    = jalv->urids.patch_value;
+  aut->patch_Put      = jalv->urids.patch_Put;
+  aut->patch_body     = jalv->urids.patch_body;
 
   aut->mem          = mem;
   aut->size         = size;
@@ -696,31 +707,10 @@ echoes_automation(const JalvAutomation* const aut, const Target* const t)
   return t->active || aut->abs_f0 < t->hold_until;
 }
 
-/// The automated property a patch:Set of the plugin is about, or NULL
+/// The property target of a property, or NULL
 static const Target*
-patch_set_target(const JalvAutomation* const aut,
-                 const LV2_URID              type,
-                 const uint32_t              size,
-                 const void* const           body)
+property_target(const JalvAutomation* const aut, const LV2_URID property)
 {
-  if (type != aut->forge.Object || size < sizeof(LV2_Atom_Object_Body)) {
-    return NULL;
-  }
-  const LV2_Atom_Object_Body* const obj = (const LV2_Atom_Object_Body*)body;
-  if (obj->otype != aut->patch_Set) {
-    return NULL;
-  }
-
-  LV2_URID property = 0U;
-  LV2_ATOM_OBJECT_BODY_FOREACH (obj, size, prop) {
-    if (prop->key == aut->patch_property && prop->value.type == aut->forge.URID) {
-      property = ((const LV2_Atom_URID*)&prop->value)->body;
-      break;
-    }
-  }
-  if (!property) {
-    return NULL;
-  }
   for (uint32_t i = 0U; i < aut->n_targets; ++i) {
     const Target* const t = &aut->targets[i];
     if (t->is_prop && t->property == property) {
@@ -730,19 +720,90 @@ patch_set_target(const JalvAutomation* const aut,
   return NULL;
 }
 
-ZixStatus
-jalv_automation_write_event(JalvProcess* const proc,
-                            const uint32_t     port_index,
-                            const uint32_t     size,
-                            const LV2_URID     type,
-                            const void* const  body)
+/// Whether a property's value from the plugin now is the echo of an automated one
+static bool
+echoes_property(const JalvAutomation* const aut, const LV2_URID property)
 {
-  const JalvAutomation* const aut = proc_automation(proc);
-  const Target* const t = aut ? patch_set_target(aut, type, size, body) : NULL;
-  if (!t || !echoes_automation(aut, t)) {
-    return jalv_write_event(proc->plugin_to_ui, port_index, size, type, body);
-  }
+  const Target* const t = property_target(aut, property);
+  return t && echoes_automation(aut, t);
+}
 
+/// The automated property a patch:Set of the plugin is about, or NULL
+static const Target*
+patch_set_target(const JalvAutomation* const aut,
+                 const LV2_Atom_Object_Body* obj,
+                 const uint32_t              size)
+{
+  LV2_URID property = 0U;
+  LV2_ATOM_OBJECT_BODY_FOREACH (obj, size, prop) {
+    if (prop->key == aut->patch_property && prop->value.type == aut->forge.URID) {
+      property = ((const LV2_Atom_URID*)&prop->value)->body;
+      break;
+    }
+  }
+  return property ? property_target(aut, property) : NULL;
+}
+
+/// The body of a patch:Put, or NULL
+static const LV2_Atom_Object*
+patch_put_body(const JalvAutomation* const aut,
+               const LV2_Atom_Object_Body* obj,
+               const uint32_t              size)
+{
+  LV2_ATOM_OBJECT_BODY_FOREACH (obj, size, prop) {
+    if (prop->key == aut->patch_body && prop->value.type == aut->forge.Object) {
+      return (const LV2_Atom_Object*)&prop->value;
+    }
+  }
+  return NULL;
+}
+
+/// A copy of a patch:Put with the properties of its body that are echoes
+/// (echo), or the others, into buf (PUT_PART_SIZE); NULL if it doesn't fit
+static const LV2_Atom*
+forge_put_part(const JalvAutomation* const aut,
+               const LV2_Atom_Object_Body* obj,
+               const uint32_t              size,
+               const LV2_Atom_Object*      body,
+               const bool                  echo,
+               void* const                 buf)
+{
+  LV2_Atom_Forge       forge = aut->forge;
+  LV2_Atom_Forge_Frame frame;
+  LV2_Atom_Forge_Frame body_frame;
+  lv2_atom_forge_set_buffer(&forge, (uint8_t*)buf, PUT_PART_SIZE);
+
+  bool ok = lv2_atom_forge_object(&forge, &frame, obj->id, obj->otype);
+  LV2_ATOM_OBJECT_BODY_FOREACH (obj, size, prop) {
+    if (ok && prop->key != aut->patch_body) {
+      ok = lv2_atom_forge_property_head(&forge, prop->key, prop->context) &&
+           lv2_atom_forge_write(&forge, &prop->value, lv2_atom_total_size(&prop->value));
+    }
+  }
+  ok = ok && lv2_atom_forge_property_head(&forge, aut->patch_body, 0) &&
+       lv2_atom_forge_object(&forge, &body_frame, body->body.id, body->body.otype);
+  LV2_ATOM_OBJECT_FOREACH (body, prop) {
+    if (ok && echoes_property(aut, prop->key) == echo) {
+      ok = lv2_atom_forge_property_head(&forge, prop->key, prop->context) &&
+           lv2_atom_forge_write(&forge, &prop->value, lv2_atom_total_size(&prop->value));
+    }
+  }
+  if (!ok) {
+    return NULL;
+  }
+  lv2_atom_forge_pop(&forge, &body_frame);
+  lv2_atom_forge_pop(&forge, &frame);
+  return (const LV2_Atom*)buf;
+}
+
+/// An event for the UI that the frontend doesn't report (echoes)
+static ZixStatus
+write_automated_event(JalvProcess* const proc,
+                      const uint32_t     port_index,
+                      const uint32_t     size,
+                      const LV2_URID     type,
+                      const void* const  body)
+{
   typedef struct {
     JalvMessageHeader message;
     JalvEventTransfer event;
@@ -754,6 +815,73 @@ jalv_automation_write_event(JalvProcess* const proc,
 
   return jalv_write_split_message(
     proc->plugin_to_ui, &header, sizeof(header), body, size);
+}
+
+/// A patch:Put with automated properties: the UI gets all of them, the frontend
+/// reports the others only (two patch:Puts, the echoes unreported)
+static ZixStatus
+write_put(JalvProcess* const          proc,
+          JalvAutomation* const       aut,
+          const uint32_t              port_index,
+          const uint32_t              size,
+          const LV2_URID              type,
+          const LV2_Atom_Object_Body* obj)
+{
+  const LV2_Atom_Object* const put_body = patch_put_body(aut, obj, size);
+  uint32_t                     n_echoes = 0U;
+  uint32_t                     n_others = 0U;
+  if (put_body) {
+    LV2_ATOM_OBJECT_FOREACH (put_body, prop) {
+      if (echoes_property(aut, prop->key)) {
+        ++n_echoes;
+      } else {
+        ++n_others;
+      }
+    }
+  }
+  if (!n_echoes) {
+    return jalv_write_event(proc->plugin_to_ui, port_index, size, type, obj);
+  }
+  if (!n_others) {
+    return write_automated_event(proc, port_index, size, type, obj);
+  }
+
+  const LV2_Atom* const others =
+    forge_put_part(aut, obj, size, put_body, false, aut->put_parts[0]);
+  const LV2_Atom* const echoes =
+    forge_put_part(aut, obj, size, put_body, true, aut->put_parts[1]);
+  if (!others || !echoes) {
+    return jalv_write_event(proc->plugin_to_ui, port_index, size, type, obj);
+  }
+  const ZixStatus st = jalv_write_event(
+    proc->plugin_to_ui, port_index, others->size, others->type, others + 1);
+  return st ? st
+            : write_automated_event(
+                proc, port_index, echoes->size, echoes->type, echoes + 1);
+}
+
+ZixStatus
+jalv_automation_write_event(JalvProcess* const proc,
+                            const uint32_t     port_index,
+                            const uint32_t     size,
+                            const LV2_URID     type,
+                            const void* const  body)
+{
+  JalvAutomation* const aut = proc_automation(proc);
+  if (!aut || type != aut->forge.Object || size < sizeof(LV2_Atom_Object_Body)) {
+    return jalv_write_event(proc->plugin_to_ui, port_index, size, type, body);
+  }
+
+  const LV2_Atom_Object_Body* const obj = (const LV2_Atom_Object_Body*)body;
+  if (obj->otype == aut->patch_Put) {
+    return write_put(proc, aut, port_index, size, type, obj);
+  }
+
+  const Target* const t =
+    obj->otype == aut->patch_Set ? patch_set_target(aut, obj, size) : NULL;
+  return t && echoes_automation(aut, t)
+           ? write_automated_event(proc, port_index, size, type, body)
+           : jalv_write_event(proc->plugin_to_ui, port_index, size, type, body);
 }
 
 void
