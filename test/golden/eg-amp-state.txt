@@ -1,0 +1,19 @@
+#CTR> 0#gain=0.000000
+> 
+=== save state /tmp/jalv-golden-state
+#STA> saved /tmp/jalv-golden-state
+=== load state /tmp/jalv-golden-state
+#STA> loaded /tmp/jalv-golden-state/state.ttl
+=== save state /proc/jalv-golden-nosuch
+#STA> error save state: can't save to /proc/jalv-golden-nosuch
+=== load state /proc/jalv-golden-nosuch
+#STA> error load state: can't load /proc/jalv-golden-nosuch/state.ttl
+=== save preset golden
+#STA> error save preset: can't save /proc/jalv-golden-nosuch/Simple_Amplifier.presets.lv2/golden.ttl
+=== save state /tmp/jalv-golden-state | bogus
+error: invalid command
+#STA> saved /tmp/jalv-golden-state
+=== load state /proc/jalv-golden-nosuch | set nosuch 1
+error: unknown control `nosuch'
+#STA> error load state: can't load /proc/jalv-golden-nosuch/state.ttl
+=== exit 0

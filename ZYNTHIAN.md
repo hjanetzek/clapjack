@@ -29,9 +29,20 @@ moves a modulated controller. Older jalvs answer `base` with `error: invalid com
 and change nothing.
 
 Output: `#CTR> IDX#SYM=VAL` (control changes), `#MON> IDX#SYM=VAL` (outputs, with `-p`), `#PRS> URI
-(LABEL)`, `#STA> saved|loaded|error ...`, `#GUI> shown|hidden`, `#AUT> ...`, `bypass=N` after
+(LABEL)`, `#STA> saved|loaded ...`, `#STA> error CMD: REASON`, `#GUI> shown|hidden`, `#AUT> ...`, `bypass=N` after
 `controls`, one prompt line `> ` after the initial values. Numbers always with a dot (the main
 thread uses the C numeric locale; JUCE plugins switch the process locale).
+
+State commands answer on stdout, one line each, in the order of the commands: `save state DIR`
+with `#STA> saved DIR`, `load state PATH` with `#STA> loaded FILE` (PATH's `state.ttl`), `save
+preset` with `#PRS> URI (LABEL)`. A failure is `#STA> error CMD: REASON`, CMD the command's name
+(`save state`, `load state`, `save preset`), REASON free text for the log (e.g. `#STA> error load
+state: can't load /tmp/x/state.ttl`). Every other error is an `error: ...` line on stderr; it
+never answers a state command. stderr isn't buffered, stdout is flushed after each batch of
+commands read, so with both on one pipe an `error:` line of a later command can come before a
+state command's `#STA>` line. A jalv without these replies (older than this protocol) answers a
+failing state command with nothing a host can tie to it (`error: can't save preset ...` on
+stderr), and `save state`/`load state` with `error: invalid command` if it lacks them.
 
 Options beyond upstream's: `-B DIRS`, `-D`, `--automation-fd FD`, `--automation-shm NAME`,
 `--automation-order`, `--jack-metadata`, GTK `-H`. Upstream's `-l` is the block length (the old

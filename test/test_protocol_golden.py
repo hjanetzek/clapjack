@@ -32,6 +32,10 @@ MIMID_PRESET = "file:///usr/lib/lv2/MiMi-d.presets.lv2/Bowed_Strings_S.ttl"
 GROW_PATH = "/usr/lib/lv2/eg-params.lv2/params.so"
 GROW_STATE = "/tmp/jalv-golden-grow-state"
 
+# State commands: a state directory, one that can't be written (/proc) or read
+STATE_DIR = "/tmp/jalv-golden-state"
+BAD_DIR = "/proc/jalv-golden-nosuch"
+
 CASES = [
     # Ports only
     ("eg-amp", "http://lv2plug.in/plugins/eg-amp", ["-p"],
@@ -59,10 +63,21 @@ CASES = [
      ["set 30 0.77", f"preset {MIMID_PRESET}", "sleep", "controls"]),
     ("mimid-presetn", "https://butoba.net/homepage/mimid.html", [],
      ["set 30 0.77", f"presetn {MIMID_PRESET}", "sleep", "controls"]),
+    # State commands' replies (#STA> saved/loaded, #STA> error CMD: REASON) with stderr on
+    # stdout's pipe, as zynthian reads them; commands in one line of this list ("\n") are sent
+    # at once: the error of the unrelated "bogus" comes before save state's #STA> (stdout is
+    # flushed after the batch), and must not be taken for its reply
+    ("eg-amp-state", "http://lv2plug.in/plugins/eg-amp", [],
+     [f"save state {STATE_DIR}", f"load state {STATE_DIR}", f"save state {BAD_DIR}",
+      f"load state {BAD_DIR}", "save preset golden",
+      f"save state {STATE_DIR}\nbogus", f"load state {BAD_DIR}\nset nosuch 1"],
+     {"merge": True, "env": {"PWD": BAD_DIR}}),
 ]
 
 # stderr lines that belong to the output (errors), the rest is jalv's log
 ERROR_PREFIXES = ("error:",)
+# with stderr merged: the protocol's lines and the prompt (the rest is the log)
+PROTOCOL_PREFIXES = ("#", "> ", "bypass=")
 
 
 def plugin_installed(uri):
@@ -75,22 +90,27 @@ def plugin_installed(uri):
     return world.get_all_plugins().get_by_uri(world.new_uri(uri)) is not None
 
 
-def run_case(jalv, uri, args, commands, settle):
+def run_case(jalv, uri, args, commands, settle, opts):
+    # opts: "merge": stderr into stdout's pipe (zynthian's view), "env": more environment
+    merge = opts.get("merge", False)
     proc = subprocess.Popen([jalv, *args, "-n", "golden", uri], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT if merge else subprocess.PIPE, text=True,
+                            bufsize=1, env={**os.environ, **opts.get("env", {})})
     lines = []
     lock = threading.Lock()
 
     def reader(stream, is_err):
         for line in stream:
             line = line.rstrip("\n")
-            if is_err and not line.startswith(ERROR_PREFIXES):
+            if is_err and not line.startswith(ERROR_PREFIXES + PROTOCOL_PREFIXES):
                 continue
             with lock:
                 lines.append(line)
 
-    threads = [threading.Thread(target=reader, args=(proc.stdout, False), daemon=True),
-               threading.Thread(target=reader, args=(proc.stderr, True), daemon=True)]
+    threads = [threading.Thread(target=reader, args=(proc.stdout, merge), daemon=True)]
+    if not merge:
+        threads.append(threading.Thread(target=reader, args=(proc.stderr, True), daemon=True))
     for t in threads:
         t.start()
 
@@ -112,7 +132,7 @@ def run_case(jalv, uri, args, commands, settle):
         if command == "sleep":
             time.sleep(settle)
             continue
-        out.append(f"=== {command}")
+        out.append(f"=== {command.replace(chr(10), ' | ')}")
         try:
             proc.stdin.write(command + "\n")
             proc.stdin.flush()
@@ -151,12 +171,13 @@ def main():
 
     failed = 0
     shutil.rmtree(GROW_STATE, ignore_errors=True)
-    for name, uri, jalv_args, commands in CASES:
+    shutil.rmtree(STATE_DIR, ignore_errors=True)
+    for name, uri, jalv_args, commands, *opts in CASES:
         if not plugin_installed(uri):
             print(f"skip {name}: {uri} not installed")
             continue
         output = run_case(args.jalv, uri, (["-H", "-m"] if args.gtk else []) + jalv_args,
-                          commands, args.settle)
+                          commands, args.settle, opts[0] if opts else {})
         if output is not None and args.gtk:
             output = "".join(line for line in output.splitlines(True)
                              if not line.startswith("#GUI>"))
@@ -191,6 +212,7 @@ def main():
             sys.stdout.writelines(difflib.unified_diff(
                 golden.splitlines(True), output.splitlines(True), "golden", "output"))
     shutil.rmtree(GROW_STATE, ignore_errors=True)
+    shutil.rmtree(STATE_DIR, ignore_errors=True)
     print("PASS" if not failed else f"FAIL ({failed})")
     return 1 if failed else 0
 

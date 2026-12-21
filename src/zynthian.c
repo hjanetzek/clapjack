@@ -327,7 +327,8 @@ fix_filename(char* const name)
 }
 
 /// "save preset [BANK_URI,]LABEL": into PWD/PLUGIN.presets.lv2/LABEL.ttl
-/// (zynthian runs jalv in its presets directory), "#PRS> URI (LABEL)"
+/// (zynthian runs jalv in its presets directory), "#PRS> URI (LABEL)" or
+/// "#STA> error save preset: REASON"
 static void
 save_preset(Jalv* const jalv, const char* const arg)
 {
@@ -375,7 +376,7 @@ save_preset(Jalv* const jalv, const char* const arg)
   }
 
   if (st) {
-    fprintf(stderr, "error: can't save preset %s%s\n", dir, file);
+    fprintf(stdout, "#STA> error save preset: can't save %s%s\n", dir, file);
   } else {
     // The new preset in the world, and its URI for the host
     LilvNode* const bundle = lilv_new_file_uri(jalv->world, NULL, dir);
@@ -392,7 +393,7 @@ save_preset(Jalv* const jalv, const char* const arg)
 }
 
 /// "save state DIR": the plugin's state as a bundle (DIR/state.ttl and the
-/// plugin's files), "#STA> saved DIR" or "#STA> error saving state to DIR"
+/// plugin's files), "#STA> saved DIR" or "#STA> error save state: REASON"
 static void
 save_state(Jalv* const jalv, const char* const dir)
 {
@@ -404,8 +405,9 @@ save_state(Jalv* const jalv, const char* const dir)
   jalv->save_dir   = (char*)calloc(1, len + 2U);
   snprintf(jalv->save_dir, len + 2U, "%s%s", dir, len && dir[len - 1] == '/' ? "" : "/");
 
-  LilvState* const state = state_from_instance(jalv, dir);
-  const int        st    = state ? lilv_state_save(
+  LilvState* const state     = state_from_instance(jalv, dir);
+  const bool       got_state = state != NULL;
+  const int        st        = state ? lilv_state_save(
                               jalv->world, map, unmap, state, NULL, dir, "state.ttl")
                                  : 1;
   lilv_state_free(state);
@@ -413,14 +415,17 @@ save_state(Jalv* const jalv, const char* const dir)
   jalv->save_dir = NULL;
 
   if (st) {
-    fprintf(stdout, "#STA> error saving state to %s\n", dir);
+    fprintf(stdout,
+            "#STA> error save state: %s %s\n",
+            got_state ? "can't save to" : "can't get the plugin's state for",
+            dir);
   } else {
     fprintf(stdout, "#STA> saved %s\n", dir);
   }
 }
 
 /// "load state PATH": a state saved with "save state" (its bundle directory or
-/// its file), "#STA> loaded FILE" or "#STA> error loading state from FILE"
+/// its file), "#STA> loaded FILE" or "#STA> error load state: REASON"
 static void
 load_state(Jalv* const jalv, const char* const path)
 {
@@ -438,7 +443,7 @@ load_state(Jalv* const jalv, const char* const path)
   LilvState* const state = lilv_state_new_from_file(
     jalv->world, jalv_mapper_urid_map(jalv->mapper), NULL, file);
   if (!state) {
-    fprintf(stdout, "#STA> error loading state from %s\n", file);
+    fprintf(stdout, "#STA> error load state: can't load %s\n", file);
   } else {
     jalv_apply_state(jalv, state);
     lilv_state_free(jalv->preset);
