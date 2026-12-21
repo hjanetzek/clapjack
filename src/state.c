@@ -16,6 +16,7 @@
 
 #include <lilv/lilv.h>
 #include <lv2/core/lv2.h>
+#include <lv2/port-props/port-props.h>
 #include <lv2/state/state.h>
 #include <lv2/urid/urid.h>
 #include <zix/allocator.h>
@@ -227,10 +228,16 @@ jalv_apply_state(Jalv* jalv, const LilvState* state)
     state, proc->instance, set_port_value, jalv, 0, state_features);
 
   if (jalv->restore_set) {
+    // Not the pprops:notAutomatic ones: options the user sets, not sound
+    // parameters (saved presets and states leave them out)
+    LilvNode* const not_automatic =
+      lilv_new_uri(jalv->world, LV2_PORT_PROPS__notAutomatic);
     for (uint32_t i = 0U; i < jalv->num_ports; ++i) {
       const JalvProcessPort* const pport = &proc->ports[i];
       if (jalv->restore_set[i] || pport->type != TYPE_CONTROL ||
-          pport->flow != FLOW_INPUT) {
+          pport->flow != FLOW_INPUT ||
+          lilv_port_has_property(
+            jalv->plugin, jalv->ports[i].lilv_port, not_automatic)) {
         continue;
       }
       LilvNode* def = NULL;
@@ -241,6 +248,7 @@ jalv_apply_state(Jalv* jalv, const LilvState* state)
         lilv_node_free(def);
       }
     }
+    lilv_node_free(not_automatic);
     free(jalv->restore_set);
     jalv->restore_set = NULL;
   }

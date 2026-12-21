@@ -5,9 +5,12 @@
 # instantiated, as old JUCE versions do (juce_SystemStats_linux.cpp
 # getLocaleValue() restores the locale setlocale(LC_ALL, "") returned, which is
 # the new one): test/test_locale_e2e.py. Its output "echo" is its input "value".
+# "option" (pprops:notAutomatic, unused) is for test/test_automation_state_e2e.py:
+# "-D" leaves it alone at state loads.
 
 @prefix doap: <http://usefulinc.com/ns/doap#> .
 @prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix pprops: <http://lv2plug.in/ns/ext/port-props#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 <urn:jalv-test:locale-probe>
@@ -28,4 +31,13 @@
 		lv2:index 1 ;
 		lv2:symbol "echo" ;
 		lv2:name "Echo"
+	] , [
+		a lv2:InputPort , lv2:ControlPort ;
+		lv2:portProperty pprops:notAutomatic ;
+		lv2:index 2 ;
+		lv2:symbol "option" ;
+		lv2:name "Option" ;
+		lv2:default 0.5 ;
+		lv2:minimum 0.0 ;
+		lv2:maximum 1.0
 	] .

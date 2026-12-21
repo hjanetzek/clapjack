@@ -6,8 +6,9 @@
 keeps: where ramps start, what presets and states store, soft bypass, and
 which plugin reports are echoes (zynthian's "base" and "effective" values).
 
-With tpi-probe.lv2 (test/tpi-probe.lv2: tpi-probe and tpi-quiet) and, for the
-patch:Put check, eg-params (the lv2 package's examples):
+With tpi-probe.lv2 (test/tpi-probe.lv2: tpi-probe and tpi-quiet),
+locale-probe.lv2 for -D and, for the patch:Put check, eg-params (the lv2
+package's examples):
 - a first ramp of a property the plugin never reported starts from its
   lv2:default (tpi-quiet's "quiet"), and after a plain set from the value set;
 - "save state" / "save preset" store an automated port's base (the value set
@@ -16,7 +17,9 @@ patch:Put check, eg-params (the lv2 package's examples):
   ends, and the next ramp starts from it;
 - a patch:Put of the plugin (eg-params' answer to the patch:Get after a state
   load) prints no #CTR> for the automated properties in it, and does for the
-  others.
+  others;
+- with -D a state load sets the ports the state lacks to their defaults, but
+  not the pprops:notAutomatic ones (locale-probe's "option").
 
 Needs JACK-Client (python3 -m jack) and a JACK server; x86-64 (the area is
 written from Python, as in test_automation_e2e.py).
@@ -43,6 +46,7 @@ QUIET_PROBE = "urn:jalv-test:tpi-quiet"
 QUIET = 1  # its control index
 QUIET_DEFAULT = 50.0
 EG_PARAMS = "http://lv2plug.in/plugins/eg-params"
+LOCALE_PROBE = "urn:jalv-test:locale-probe"
 
 
 class StateRecorder(Recorder):
@@ -329,16 +333,103 @@ def check_put_echo(args, checks):
         proc.kill()
 
 
+class Console:
+    """A console jalv without automation, its output lines kept"""
+
+    def __init__(self, jalv, args, uri, name):
+        import subprocess
+        import threading
+
+        self.proc = subprocess.Popen([jalv, *args, "-n", name, uri], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                     bufsize=1)
+        self.lines = []
+        self.lock = threading.Lock()
+        threading.Thread(target=self.read, daemon=True).start()
+        self.ready = wait_for(lambda: any(line.strip() == ">" for line in self.since(0)), 10)
+
+    def read(self):
+        for line in self.proc.stdout:
+            with self.lock:
+                self.lines.append((time.monotonic(), line.rstrip("\n")))
+
+    def since(self, t):
+        with self.lock:
+            return [line for ts, line in self.lines if ts >= t]
+
+    def cmd(self, line):
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def wait(self, prefix, since):
+        wait_for(lambda: any(line.startswith(prefix) for line in self.since(since)))
+
+    def controls(self):
+        """{symbol: value} of the "controls" command"""
+        t = time.monotonic()
+        self.cmd("controls")
+        self.wait("bypass=", t)
+        return {m.group(1): float(m.group(2)) for m in
+                (re.match(r"#CTR> \d+#(\w+)=([-0-9.]+)$", line) for line in self.since(t)) if m}
+
+    def stop(self):
+        self.cmd("quit")
+        try:
+            self.proc.wait(5)
+        except Exception:
+            self.proc.kill()
+
+
+def check_unset_default(args, checks):
+    """S3: -D defaults what a state lacks, not the notAutomatic ports"""
+    work = tempfile.mkdtemp(prefix="jalv-s3-")
+    jalv = Console(args.jalv, ["-D"], LOCALE_PROBE, "locale-s3")
+    if not jalv.ready:
+        checks.check("locale-probe starts", False, "\n".join(jalv.since(0)[-5:]))
+        jalv.proc.kill()
+        return
+    jalv.cmd("set option 0.7")
+    jalv.cmd("set value 0.3")
+    time.sleep(0.2)
+    t = time.monotonic()
+    jalv.cmd(f"save state {work}/saved")
+    jalv.wait("#STA>", t)
+    jalv.cmd("set value 0.9")
+    time.sleep(0.2)
+    t = time.monotonic()
+    jalv.cmd(f"load state {work}/saved")
+    jalv.wait("#STA>", t)
+    time.sleep(0.2)
+    got = jalv.controls()
+    checks.check("-D: a state load keeps a notAutomatic port (the state leaves it out)",
+                 got.get("option") == 0.7 and got.get("value") == 0.3, str(got))
+
+    # A state without the port "value": -D sets it to its default, still not "option"
+    os.makedirs(f"{work}/bare")
+    with open(f"{work}/bare/state.ttl", "w") as f:
+        f.write("@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n"
+                "@prefix pset: <http://lv2plug.in/ns/ext/presets#> .\n"
+                f"<> a pset:Preset ; lv2:appliesTo <{LOCALE_PROBE}> .\n")
+    t = time.monotonic()
+    jalv.cmd(f"load state {work}/bare")
+    jalv.wait("#STA>", t)
+    time.sleep(0.2)
+    got = jalv.controls()
+    checks.check("-D: a state load sets a port the state lacks to its default",
+                 got.get("option") == 0.7 and got.get("value") == 0.0, str(got))
+    jalv.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--jalv", default="jalv")
-    parser.add_argument("--only", help="run one part: s1, s2, bypass, put")
+    parser.add_argument("--only", help="run one part: s1, s2, bypass, put, s3")
     args = parser.parse_args()
     args.jalv = os.path.abspath(args.jalv) if os.sep in args.jalv else args.jalv
 
     checks = Checks()
     parts = {"s1": check_ramp_starts, "s2": check_saved_bases, "bypass": check_bypass_release,
-             "put": check_put_echo}
+             "put": check_put_echo, "s3": check_unset_default}
     for name, part in parts.items():
         if not args.only or args.only == name:
             part(args, checks)

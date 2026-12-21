@@ -63,6 +63,7 @@ print_usage(const char* name, bool error)
           "Run an LV2 plugin as a Jack application.\n"
           "PLUGIN_STATE can be a plugin/preset URI, or a path.\n\n"
           "  -D          Preset loads set the controls they lack to the defaults\n"
+          "              (not the notAutomatic ones: options the user sets)\n"
           "  --automation-fd FD     Timed automation area (tpi.h): an inherited fd\n"
           "  --automation-shm NAME  Timed automation area: a POSIX shared memory object\n"
           "  --automation-order     Register the order port automation_in (no data)\n"
