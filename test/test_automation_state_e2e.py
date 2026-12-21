@@ -8,7 +8,9 @@ which plugin reports are echoes (zynthian's "base" and "effective" values).
 
 With tpi-probe.lv2 (test/tpi-probe.lv2: tpi-probe and tpi-quiet):
 - a first ramp of a property the plugin never reported starts from its
-  lv2:default (tpi-quiet's "quiet"), and after a plain set from the value set.
+  lv2:default (tpi-quiet's "quiet"), and after a plain set from the value set;
+- "save state" / "save preset" store an automated port's base (the value set
+  before or during the automation), not the automated value.
 
 Needs JACK-Client (python3 -m jack) and a JACK server; x86-64 (the area is
 written from Python, as in test_automation_e2e.py).
@@ -20,12 +22,15 @@ Exit status 0 if all checks pass.
 
 import argparse
 import os
+import re
 import sys
+import tempfile
 import time
 from array import array
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_automation_e2e import TPI_FRAMES, TPI_RAMP, Area, Checks, Jalv, Recorder  # noqa: E402
+from test_automation_e2e import (  # noqa: E402
+    CTL, TPI_ASAP, TPI_FRAMES, TPI_RAMP, TPI_RELEASE, TPI_SET, Area, Checks, Jalv, Recorder)
 
 # tpi-quiet: tpi-probe with the property "quiet" (lv2:default 50, never reported)
 QUIET_PROBE = "urn:jalv-test:tpi-quiet"
@@ -67,6 +72,16 @@ def ramp_start_error(rec, which, start, v0, v1, n_dur):
         expect = v0 + (v1 - v0) * (f0 - start) / n_dur
         worst = max(worst or 0.0, abs(v - expect))
     return worst
+
+
+def state_port_value(path, symbol):
+    """A port's value in a state or preset file written by lilv"""
+    with open(path) as f:
+        text = f.read()
+    m = re.search(r'lv2:symbol "%s"\s*;\s*pset:value\s+([-0-9.eE]+)' % re.escape(symbol), text)
+    if not m:
+        m = re.search(r'pset:value\s+([-0-9.eE]+)\s*;\s*lv2:symbol "%s"' % re.escape(symbol), text)
+    return float(m.group(1)) if m else None
 
 
 def check_ramp_starts(args, checks):
@@ -115,15 +130,76 @@ def check_ramp_starts(args, checks):
         jalv.stop()
 
 
+def check_saved_bases(args, checks):
+    """S2: presets and states store an automated port's base, not the automated value"""
+    rec = StateRecorder("tpi-s2")
+    work = tempfile.mkdtemp(prefix="jalv-s2-")
+    area = Area()
+    os.environ["PWD"] = work  # "save preset" writes into PWD (zynthian runs jalv there)
+    cwd = os.getcwd()
+    os.chdir(work)
+    try:
+        jalv = Jalv(args.jalv, area, name="tpi-s2")
+    finally:
+        os.chdir(cwd)
+    rec.client.activate()
+    rec.connect(jalv)
+    rec.recording = True
+
+    def saved(name):
+        path = os.path.join(work, name)
+        t = time.monotonic()
+        jalv.cmd(f"save state {path}")
+        jalv.wait_line("#STA>", since=t)
+        return state_port_value(os.path.join(path, "state.ttl"), "ctl")
+
+    def preset(label):
+        t = time.monotonic()
+        jalv.cmd(f"save preset {label}")
+        line = jalv.wait_line("#PRS> file://", since=t)
+        if not line:
+            return None
+        return state_port_value(line.split()[1][len("file://"):], "ctl")
+
+    # Without automation: the value set
+    jalv.cmd("set ctl 10")
+    time.sleep(0.2)
+    plain = (saved("plain"), preset("plain"))
+    checks.check("saved without automation: the value set", plain == (10.0, 10.0), str(plain))
+
+    # Ramping: the base, the value set before the automation began
+    area.write(0, [(TPI_RAMP, TPI_ASAP, CTL, 500.0, 0, 0, 2000000)])
+    time.sleep(0.5)
+    now = rec.value_at(0, rec.frame_now() - rec.client.blocksize * 2)
+    ramping = (saved("ramping"), preset("ramping"))
+    checks.check("saved while a port ramps: the base, not the automated value", ramping == (10.0, 10.0),
+                 f"{ramping} (the plugin's value {now})")
+
+    # A plain set while automated is the new base (a preset loaded while modulated, too)
+    jalv.cmd("set ctl 30")
+    time.sleep(0.3)
+    reset = (saved("reset"), preset("reset"))
+    checks.check("saved after a set while automated: the value set", reset == (30.0, 30.0), str(reset))
+
+    # Released: the value the port keeps
+    area.write(0, [(TPI_SET, TPI_ASAP, CTL, 42.0, 0, 0, 0), (TPI_RELEASE, TPI_ASAP, CTL, 0.0, 0, 0, 0)])
+    time.sleep(0.3)
+    released = (saved("released"), preset("released"))
+    checks.check("saved after a RELEASE: the value the port keeps", released == (42.0, 42.0), str(released))
+    rec.recording = False
+    rec.client.deactivate()
+    jalv.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--jalv", default="jalv")
-    parser.add_argument("--only", help="run one part: s1")
+    parser.add_argument("--only", help="run one part: s1, s2")
     args = parser.parse_args()
     args.jalv = os.path.abspath(args.jalv) if os.sep in args.jalv else args.jalv
 
     checks = Checks()
-    parts = {"s1": check_ramp_starts}
+    parts = {"s1": check_ramp_starts, "s2": check_saved_bases}
     for name, part in parts.items():
         if not args.only or args.only == name:
             part(args, checks)

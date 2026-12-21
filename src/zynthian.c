@@ -290,7 +290,11 @@ get_port_value_automatic(const char* const port_symbol,
   }
   *size = sizeof(float);
   *type = jalv->forge.Float;
-  return &jalv->process.controls_buf[port->index];
+  // An automated port's base, not the automated value (lilv copies it)
+  static float base = 0.0f;
+  return jalv_automation_port_base(jalv, port->index, &base)
+           ? &base
+           : &jalv->process.controls_buf[port->index];
 }
 
 /// The plugin's state now; its files (state:makePath) go into dir

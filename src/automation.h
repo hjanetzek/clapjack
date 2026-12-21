@@ -125,6 +125,19 @@ jalv_automation_update_ui(JalvProcess* proc);
 bool
 jalv_automation_drives(const Jalv* jalv, uint32_t control_index);
 
+/**
+   The base of a control port the automation drives now (main thread): the
+   value the host set before the automation began, or while it runs (a set, a
+   preset or state, the plugin UI). Presets and states store it, not the
+   automated value (zynthian keeps its bases the same way: automation is on
+   top of them).
+
+   @return false if the automation doesn't drive the port (its value is the
+   port's).
+*/
+bool
+jalv_automation_port_base(const Jalv* jalv, uint32_t port_index, float* value);
+
 /// Properties: the value the plugin reported (main thread), where a ramp starts from
 void
 jalv_automation_plugin_value(const Jalv* jalv, uint32_t control_index, float value);

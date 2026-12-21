@@ -57,6 +57,9 @@ typedef struct {
   float    plugin;    ///< Properties: the value last reported by the plugin (main thread;
                       ///< the process thread at a RELEASE: what it sent)
   bool     plugin_valid; ///< plugin is known (its default, a report or a host set)
+  float    base;      ///< Ports: the value the host set (before or while automated;
+                      ///< what presets and states store; read by the main thread)
+  float    written;   ///< Ports: the value the automation wrote last
 } Target;
 
 struct JalvAutomationImpl {
@@ -339,6 +342,27 @@ current_value(const JalvAutomation* const aut,
   return plugin;
 }
 
+/// Set an automated control port (process thread)
+static void
+write_port(JalvAutomation* const aut, Target* const t, const float value)
+{
+  aut->controls_buf[t->port] = value;
+  t->written                 = value;
+}
+
+/// The host's value of a control port (a set, a preset or state, the plugin UI)
+/// is its base: before the automation starts, and while it runs (the host's
+/// values reach the port between the automation's: a value it didn't write)
+static void
+take_base(JalvAutomation* const aut, Target* const t)
+{
+  const float value = aut->controls_buf[t->port];
+  if (!t->active || value != t->written) {
+    __atomic_store(&t->base, &value, __ATOMIC_RELAXED);
+    t->written = value;
+  }
+}
+
 /// A control port's value to the frontend, as the echo of automation (no #CTR>)
 static void
 write_automated_control(JalvProcess* const proc,
@@ -384,6 +408,9 @@ apply_record(JalvAutomation* const  aut,
   switch (ev->kind) {
   case TPI_SET:
   case TPI_RAMP:
+    if (!is_prop) {
+      take_base(aut, t);
+    }
     t->v0 = current_value(aut, t, at, &known);
     if (ev->kind == TPI_RAMP && ev->dur_us && known) {
       // From the value it has at the ramp's start to the record's value (a
@@ -407,7 +434,7 @@ apply_record(JalvAutomation* const  aut,
         t->sent       = ev->value;
         t->sent_valid = true;
       } else {
-        aut->controls_buf[t->port] = ev->value;
+        write_port(aut, t, ev->value);
       }
     }
     // A ramp starts from where the target is at its start, and is sampled at the
@@ -452,7 +479,7 @@ sample_segments(JalvAutomation* const aut)
       continue;
     }
     if (!t->is_prop) {
-      aut->controls_buf[t->port] = segment_value(t, aut->abs_f0);
+      write_port(aut, t, segment_value(t, aut->abs_f0));
     } else if ((t->a1 > t->a0 && aut->abs_f0 > t->a0) ||
                (!t->sent_valid && aut->abs_f0 >= t->a0)) {
       // A ramp's value, or a held value the plugin didn't get (bypassed)
@@ -515,6 +542,14 @@ jalv_automation_run(JalvProcess* const proc,
   aut->last_f0  = f0;
   aut->n_events = 0U;
   ++aut->cycles;
+
+  // The host's values of the automated ports since the last cycle: their bases
+  for (uint32_t i = 0U; i < aut->n_targets; ++i) {
+    Target* const t = &aut->targets[i];
+    if (t->active && !t->is_prop) {
+      take_base(aut, t);
+    }
+  }
   atomic_fetch_add_explicit(&aut->hdr->reader_alive, 1U, memory_order_relaxed);
 
   // The records due in this cycle, merged by time: first those due at or before its
@@ -723,6 +758,25 @@ jalv_automation_drives(const Jalv* const jalv, const uint32_t control_index)
   const JalvAutomation* const aut = get_automation(jalv);
   return aut && control_index < aut->n_targets &&
          __atomic_load_n(&aut->targets[control_index].active, __ATOMIC_RELAXED);
+}
+
+bool
+jalv_automation_port_base(const Jalv* const jalv,
+                          const uint32_t    port_index,
+                          float* const      value)
+{
+  const JalvAutomation* const aut = get_automation(jalv);
+  for (uint32_t i = 0U; aut && i < aut->n_targets; ++i) {
+    const Target* const t = &aut->targets[i];
+    if (!t->is_prop && t->valid && t->port == port_index) {
+      if (!__atomic_load_n(&t->active, __ATOMIC_RELAXED)) {
+        return false;
+      }
+      __atomic_load(&t->base, value, __ATOMIC_RELAXED);
+      return true;
+    }
+  }
+  return false;
 }
 
 //-----------------------------------------------------------------------------

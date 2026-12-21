@@ -4,6 +4,7 @@
 #include "state.h"
 
 #include "any_value.h"
+#include "automation.h"
 #include "comm.h"
 #include "control.h"
 #include "jalv.h"
@@ -69,7 +70,11 @@ get_port_value(const char* port_symbol,
   if (port && port->flow == FLOW_INPUT && port->type == TYPE_CONTROL) {
     *size = sizeof(float);
     *type = jalv->forge.Float;
-    return &jalv->process.controls_buf[port->index];
+    // zynthian: an automated port's base, not the automated value (lilv copies it)
+    static float base = 0.0f;
+    return jalv_automation_port_base(jalv, port->index, &base)
+             ? &base
+             : &jalv->process.controls_buf[port->index];
   }
   *size = *type = 0;
   return NULL;
