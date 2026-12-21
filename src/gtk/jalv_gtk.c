@@ -279,10 +279,12 @@ update_window(Jalv* jalv)
   App* const  app    = (App*)jalv->app;
   const char* plugin = lilv_node_as_string(jalv->plugin_name);
 
-  // Update window and header bar title
-  if (jalv->preset) {
-    const char* preset_label = lilv_state_get_label(jalv->preset);
-    char*       title        = g_strdup_printf("%s - %s", plugin, preset_label);
+  // Update window and header bar title (a state without a label, as "load
+  // state" loads: the plugin's name only)
+  const char* const preset_label =
+    jalv->preset ? lilv_state_get_label(jalv->preset) : NULL;
+  if (preset_label) {
+    char* const title = g_strdup_printf("%s - %s", plugin, preset_label);
     gtk_window_set_title(app->window, title);
     g_free(title);
     if (app->header_bar) {
@@ -629,8 +631,14 @@ on_stdin(GIOChannel* const source, const GIOCondition condition, gpointer data)
   Jalv* const jalv = (Jalv*)data;
   App* const  app  = (App*)jalv->app;
   if (condition & G_IO_IN) {
+    const LilvState* const preset = jalv->preset;
     if (zyn_read_commands(jalv, STDIN_FILENO) && !zyn_stdin_ended) {
       g_application_quit(G_APPLICATION(app->application)); // quit
+    }
+
+    // A preset or state was loaded or saved: the window title shows it
+    if (jalv->preset != preset) {
+      update_window(jalv);
     }
   } else if (condition & (G_IO_HUP | G_IO_ERR)) {
     zyn_stdin_ended = true;
