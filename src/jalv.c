@@ -367,6 +367,11 @@ jalv_set_control(Jalv* const       jalv,
     return st; // Cut feedback when updating or bail early on error
   }
 
+  if (control->type == CLAP_PARAM) { // clapjack
+    jalv_clap_set(jalv, control, any_value_number(&control->value, &jalv->forge));
+    return st;
+  }
+
   if (control->type == PORT && type == jalv->forge.Float) {
     jalv_write_control(jalv->process.ui_to_plugin,
                        control->id.index,
@@ -582,10 +587,8 @@ jalv_update(Jalv* jalv)
 
   jalv->updating = true;
 
-  // clapjack: the CLAP plugin's main-thread work (timers, fd callbacks, its requests)
-  if (jalv->process.clap) {
-    clapjack_service(jalv->process.clap->plugin);
-  }
+  // clapjack: the CLAP plugin's main-thread work, and #CTR> lines for what it changed
+  jalv_clap_update(jalv);
 
   // Emit UI events
   ZixRing* const    ring   = jalv->process.plugin_to_ui;

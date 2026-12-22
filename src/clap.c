@@ -3,8 +3,10 @@
 
 #include "clap.h"
 
+#include "any_value.h"
 #include "backend.h"
 #include "clap_plugin.h"
+#include "control.h"
 #include "jalv.h"
 #include "log.h"
 #include "mapper.h"
@@ -13,6 +15,9 @@
 #include "string_utils.h"
 #include "types.h"
 #include "urids.h"
+#include "zynthian.h"
+
+#include <lilv/lilv.h>
 
 #include <lv2/atom/forge.h>
 #include <zix/ring.h>
@@ -23,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /// Process thread ring sizes: the MIDI buffer for this many cycles (as jalv's)
 #define N_BUFFER_CYCLES 16U
@@ -78,6 +84,35 @@ add_audio_ports(JalvProcess* const    proc,
     }
   }
   return index;
+}
+
+/// A parameter as a jalv control: its symbol is its id in decimal, its value a float as jalv's port controls
+static Control*
+new_clap_control(LilvWorld* const            world,
+                 const LV2_Atom_Forge* const forge,
+                 const ClapjackParam* const  param,
+                 const double                value)
+{
+  Control* const control = (Control*)calloc(1U, sizeof(Control));
+  char           symbol[16];
+  snprintf(symbol, sizeof(symbol), "%u", param->id);
+  control->type     = CLAP_PARAM;
+  control->id.index = param->id;
+  control->symbol   = lilv_new_string(world, symbol);
+  control->label    = lilv_new_string(world, param->name);
+  control->group    = param->module[0] ? lilv_new_string(world, param->module) : NULL;
+  control->value_type = forge->Float;
+  const float fvalue  = (float)value;
+  any_value_set(&control->value, sizeof(fvalue), forge->Float, &fvalue);
+  const bool stepped      = param->flags & CLAPJACK_PARAM_STEPPED;
+  control->min            = (float)param->minimum;
+  control->max            = (float)param->maximum;
+  control->is_integer     = stepped;
+  control->is_toggle      = stepped && param->minimum == 0.0 && param->maximum == 1.0;
+  control->is_writable    = !(param->flags & CLAPJACK_PARAM_READONLY);
+  control->is_readable    = param->flags & CLAPJACK_PARAM_READONLY;
+  control->is_hidden      = param->flags & CLAPJACK_PARAM_HIDDEN;
+  return control;
 }
 
 /// The audio channels of a direction
@@ -201,6 +236,20 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
   zix_ring_mlock(proc->ui_to_plugin);
   zix_ring_mlock(proc->plugin_to_ui);
 
+  // Its parameters as controls, in the plugin's order (the protocol's control index)
+  clap->world = lilv_world_new();
+  for (uint32_t i = 0U; i < clapjack_param_count(plugin); ++i) {
+    ClapjackParam param;
+    if (clapjack_param_info(plugin, i, &param)) {
+      add_control(&jalv->controls,
+                  new_clap_control((LilvWorld*)clap->world,
+                                   &jalv->forge,
+                                   &param,
+                                   clapjack_param_value(plugin, param.id)));
+    }
+  }
+  jalv_log(&jalv->log, JALV_LOG_INFO, "Parameters: %zu", jalv->controls.n_controls);
+
   // JACK ports for them, and the bypass's pairs
   jalv_backend_set_metadata(jalv->backend, jalv->opts.jack_metadata);
   for (uint32_t i = 0U; i < proc->num_ports; ++i) {
@@ -219,9 +268,180 @@ jalv_close_clap(Jalv* const jalv)
   }
   jalv->process.clap = NULL;
   clapjack_free(clap->plugin);
+  // The controls' nodes are the world's: they go with jalv_close()'s free_control() first
+  for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
+    free_control(jalv->controls.controls[i]);
+  }
+  free(jalv->controls.controls);
+  jalv->controls.controls   = NULL;
+  jalv->controls.n_controls = 0U;
+  lilv_world_free((LilvWorld*)clap->world);
   free(clap->input_port);
   free(clap->output_port);
   free(clap->inputs);
   free(clap->outputs);
   free(clap);
+}
+
+//-----------------------------------------------------------------------------
+// The zynthian protocol's commands
+//-----------------------------------------------------------------------------
+
+/// The control of parameter `id`, or NULL
+static Control*
+param_control(const Jalv* const jalv, const uint32_t id)
+{
+  for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
+    Control* const control = jalv->controls.controls[i];
+    if (control->type == CLAP_PARAM && control->id.index == id) {
+      return control;
+    }
+  }
+  return NULL;
+}
+
+/// A control's value as the host knows it now; true if it changed
+static bool
+take_value(const Jalv* const jalv, Control* const control, const double value)
+{
+  const float fvalue = (float)value;
+  if (any_value_number(&control->value, &jalv->forge) == (double)fvalue) {
+    return false;
+  }
+  any_value_set(&control->value, sizeof(fvalue), jalv->forge.Float, &fvalue);
+  return true;
+}
+
+void
+jalv_clap_update(Jalv* const jalv)
+{
+  JalvClap* const clap = jalv->process.clap;
+  if (!clap) {
+    return;
+  }
+  clapjack_service(clap->plugin);
+
+  // What the plugin reported, then what changed otherwise (a preset or state load): a #CTR> line each, and
+  // none for a value the host set itself (the control has it already)
+  uint32_t id    = 0U;
+  double   value = 0.0;
+  while (clapjack_pop_param(clap->plugin, &id, &value)) {
+    Control* const control = param_control(jalv, id);
+    if (control && take_value(jalv, control, value)) {
+      zyn_control_changed(jalv, control);
+    }
+  }
+  for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
+    Control* const control = jalv->controls.controls[i];
+    if (control->type == CLAP_PARAM &&
+        take_value(jalv, control, clapjack_param_value(clap->plugin, control->id.index))) {
+      zyn_control_changed(jalv, control);
+    }
+  }
+}
+
+double
+jalv_clap_value(const Jalv* const jalv, const void* const control)
+{
+  const Control* const c = (const Control*)control;
+  return jalv->process.clap ? clapjack_param_value(jalv->process.clap->plugin, c->id.index) : 0.0;
+}
+
+void
+jalv_clap_set(Jalv* const jalv, const void* const control, const double value)
+{
+  Control* const c = (Control*)control;
+  if (!jalv->process.clap || !clapjack_set_param(jalv->process.clap->plugin, c->id.index, value)) {
+    fprintf(stderr, "error: can't set control %u\n", c->id.index);
+    return;
+  }
+  // As the host stored it (clamped, stepped): no echo of it
+  take_value(jalv, c, clapjack_param_value(jalv->process.clap->plugin, c->id.index));
+}
+
+/// Where host-side presets are looked for: PWD (where they are saved), then CLAPJACK_PRESET_PATH
+static char*
+preset_bases(void)
+{
+  const char* const pwd   = getenv("PWD");
+  char              cwd[4096];
+  const char* const here  = pwd ? pwd : getcwd(cwd, sizeof(cwd)) ? cwd : ".";
+  const char* const extra = getenv("CLAPJACK_PRESET_PATH");
+  const size_t      len   = strlen(here) + (extra ? strlen(extra) : 0U) + 2U;
+  char* const       bases = (char*)calloc(1U, len);
+  snprintf(bases, len, "%s%s%s", here, extra ? ":" : "", extra ? extra : "");
+  return bases;
+}
+
+void
+jalv_clap_print_presets(Jalv* const jalv)
+{
+  ClapjackPlugin* const plugin = jalv->process.clap->plugin;
+  char* const           bases  = preset_bases();
+  const uint32_t        n      = clapjack_preset_count(plugin, bases);
+  free(bases);
+  char uri[4096];
+  char name[1024];
+  for (uint32_t i = 0U; i < n; ++i) {
+    if (clapjack_preset(plugin, i, uri, sizeof(uri), name, sizeof(name))) {
+      fprintf(stdout, "#PRS> %s (%s)\n", uri, name);
+    }
+  }
+  fflush(stdout);
+}
+
+void
+jalv_clap_load_preset(Jalv* const jalv, const char* const uri)
+{
+  char error[1024] = {0};
+  if (!clapjack_load_preset(jalv->process.clap->plugin, uri, error, sizeof(error))) {
+    fprintf(stderr, "error: unknown preset <%s>: %s\n", uri, error);
+  }
+}
+
+void
+jalv_clap_save_preset(Jalv* const jalv, const char* const arg)
+{
+  char* const       copy  = jalv_strdup(arg);
+  char* const       comma = strchr(copy, ',');
+  const char* const bank  = comma ? copy : NULL;
+  const char* const label = comma ? comma + 1 : copy;
+  if (comma) {
+    *comma = '\0';
+  }
+  const char* const pwd = getenv("PWD");
+  char              cwd[4096];
+  const char* const base = pwd ? pwd : getcwd(cwd, sizeof(cwd)) ? cwd : ".";
+
+  char uri[4096]    = {0};
+  char error[1024]  = {0};
+  if (clapjack_save_preset(
+        jalv->process.clap->plugin, base, bank, label, uri, sizeof(uri), error, sizeof(error))) {
+    fprintf(stdout, "#PRS> %s (%s)\n", uri, label);
+  } else {
+    fprintf(stdout, "#STA> error save preset: %s\n", error);
+  }
+  free(copy);
+}
+
+void
+jalv_clap_save_state(Jalv* const jalv, const char* const dir)
+{
+  char error[1024] = {0};
+  if (clapjack_save_state(jalv->process.clap->plugin, dir, error, sizeof(error))) {
+    fprintf(stdout, "#STA> saved %s\n", dir);
+  } else {
+    fprintf(stdout, "#STA> error save state: %s\n", error);
+  }
+}
+
+void
+jalv_clap_load_state(Jalv* const jalv, const char* const path)
+{
+  char error[1024] = {0};
+  if (clapjack_load_state(jalv->process.clap->plugin, path, error, sizeof(error))) {
+    fprintf(stdout, "#STA> loaded %s\n", path);
+  } else {
+    fprintf(stdout, "#STA> error load state: %s\n", error);
+  }
 }

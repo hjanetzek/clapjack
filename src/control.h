@@ -22,7 +22,8 @@ JALV_BEGIN_DECLS
 /// Type of plugin control
 typedef enum {
   PORT,    ///< Control port
-  PROPERTY ///< Property (set via atom message)
+  PROPERTY, ///< Property (set via atom message)
+  CLAP_PARAM ///< clapjack: a CLAP plugin's parameter (id.index: its id)
 } ControlType;
 
 // "Interesting" value in a control's value range

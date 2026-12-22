@@ -1,0 +1,56 @@
+# clapjack: CLAP plugins with jalv's zynthian protocol
+
+clapjack is our jalv (branch `ease-1.10`, see [ZYNTHIAN.md](ZYNTHIAN.md)) hosting CLAP plugins as well, so that
+zynthian's CLAP engine can mirror its jalv engine. LV2 plugins run as before; a `.clap` argument runs a CLAP plugin
+through Oscairn's CLAP host (`third_party/oscairn`, imported by `tools/import-oscairn.sh`) and clapjack's C interface
+to it (`rust/`, `src/clap_plugin.h`). The program is AGPL-3.0-or-later once built with it.
+
+## Running a CLAP plugin
+
+    jalv -n NAME PATH.clap[#ID]
+
+`#ID` picks a plugin in a file with several (default: its first). Without `-n` the file's name names the JACK
+client. The plugin is made for JACK's sample rate and block length.
+
+**Ports:** one JACK audio port per channel of its audio ports (`in_1`, `in_2`, …, `out_1`, `out_2`, …; the soft
+bypass pairs them as for LV2), `midi_in` and `midi_out` where it has note ports. MIDI in and out are short messages
+at their frames (no SysEx yet). The transport is JACK's (bars and beats where JACK has them).
+
+## The protocol, where it differs from LV2
+
+Everything in ZYNTHIAN.md holds unless said here.
+
+- **Controls** are the plugin's parameters, in its own order: the control index is the parameter's position, the
+  symbol its CLAP id in decimal (`set 3 0.5` sets the fourth parameter, `17=0.5` the one with id 17). Values are
+  the parameters' plain values; a stepped parameter takes whole numbers, every value is kept within its range.
+  The initial `#CTR>` lines before the prompt are the parameters' values. Read-only parameters are monitors
+  (`#MON>`, with `-p`).
+- **`#CTR>` echoes:** a value the plugin changed itself (its own automation, a preset or state load) is printed; a
+  value the host set isn't.
+- **`save state DIR`** writes `DIR/plugin.id` and `DIR/state.clap` (the plugin's CLAP state), making DIR if missing
+  and replacing those files if there. **`load state PATH`** takes the directory or its `state.clap`. The replies
+  are ZYNTHIAN.md's `#STA>` lines.
+- **`save preset [BANK,]LABEL`** saves a host-side preset: the plugin's state in `PWD/PLUGIN.presets.clap/LABEL/`
+  (names made file-safe as for LV2) with `preset.txt` (`label=`, `bank=`, `plugin=` lines). The reply is
+  `#PRS> file://DIR/ (LABEL)`. CLAP has no standard for a plugin to write presets, so these are clapjack's own,
+  as a DAW's preset files wrap a plugin's state.
+- **`presets`** lists the plugin's own presets (CLAP preset discovery, `clap-preset:` URIs), then the host-side
+  presets of this plugin under PWD and each directory of `CLAPJACK_PRESET_PATH` (`:`-separated).
+- **`preset URI`** loads either kind; `presetd` and `presetn` do the same (a CLAP preset or state sets what it
+  holds). A failure is `error: unknown preset <URI>: REASON` on stderr.
+
+Not yet (see the plan's milestones): timed automation (`at`, `ramp`, `release`, TPI), `base`, CLAP's state-context
+for presets, MPE, the plugin's own window (`ui`), SysEx, block lengths beyond the one the plugin was made for.
+
+## Tests
+
+With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy:
+
+- `test/test_clap_e2e.py build/jalv [PLUGIN.clap ...]`: Kars, OneTrick KEYS and OB-Xf (Arch: dpf-plugins-clap,
+  ot-keys-clap, ob-xf-clap) load, show their ports, sound a note, stop after its release, quit with 0.
+- `test/test_clap_protocol.py build/jalv`: the protocol above with Kars.
+- `cargo test` in `rust/`: the C interface, presets and states on disk, and real plugins played on an audio thread
+  (`rust/tests/play.rs`; `CLAPJACK_TEST_PLUGINS` to name others).
+
+The LV2 tests of ZYNTHIAN.md still apply. `LV2_PATH` must not name `build/test` itself (lilv crashes on meson's
+`*.p` directories there): use a directory of links to `build/test/*.lv2`.

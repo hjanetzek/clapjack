@@ -8,10 +8,14 @@
 //! plugin, those two on one audio thread. No function unwinds into C: a panic is caught and becomes the failure value.
 //! The audio thread's calls allocate nothing: the event buffer is made at load.
 
+pub mod presets;
+
 use std::cell::UnsafeCell;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+use std::sync::Mutex;
 
 use clap_sys::events::{
     clap_event_header, clap_event_midi, clap_event_note, clap_event_param_mod, clap_event_param_value, clap_event_transport,
@@ -87,6 +91,10 @@ pub struct ClapjackPluginImpl {
     max_frames: u32,
     /// The audio thread's: a block's events, made at load.
     events: UnsafeCell<Box<[Event]>>,
+    /// The main thread's: the plugin's own presets (preset-discovery: asked once, it may take a while), and the
+    /// list clapjack_preset_count made last (theirs, then the host-side ones), as (URI, name).
+    plugin_presets: Mutex<Option<Vec<(String, String)>>>,
+    listed: Mutex<Vec<(CString, CString)>>,
 }
 
 fn guard<T>(failed: T, f: impl FnOnce() -> T) -> T {
@@ -147,6 +155,8 @@ impl ClapjackPluginImpl {
             params,
             max_frames,
             events: UnsafeCell::new(vec![Event::default(); MAX_EVENTS].into_boxed_slice()),
+            plugin_presets: Mutex::new(None),
+            listed: Mutex::new(Vec::new()),
         })
     }
 
@@ -451,6 +461,173 @@ pub unsafe extern "C" fn clapjack_output_events(plugin: *mut ClapjackPluginImpl,
             n += 1;
         }
         n as u32
+    })
+}
+
+/// Report `why` into the caller's `error` (`size` bytes); false.
+unsafe fn report(error: *mut c_char, size: usize, why: &str) -> bool {
+    // SAFETY: the caller's buffer.
+    unsafe { copy_out(why.as_bytes(), error, size) };
+    false
+}
+
+/// A state into `dir`, which may exist: see presets::save_into.
+fn save_state_into(p: &ClapjackPluginImpl, dir: &Path) -> Result<(), String> {
+    presets::save_into(dir, |fresh| p.instance.save_state(&fresh.to_string_lossy()).map_err(|f| f.message))
+}
+
+/// # Safety
+/// A live plugin or NULL, `dir` NUL-terminated, `error` `size` bytes or NULL; main thread.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_save_state(plugin: *mut ClapjackPluginImpl, dir: *const c_char, error: *mut c_char, size: usize) -> bool {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller's.
+        let (Some(p), dir) = (unsafe { plugin.as_ref() }, unsafe { arg(dir) }) else { return Err("no plugin".to_owned()) };
+        if dir.is_empty() {
+            return Err("no directory".to_owned());
+        }
+        save_state_into(p, Path::new(dir))
+    }));
+    match result {
+        Ok(Ok(())) => true,
+        // SAFETY: the caller's buffer.
+        Ok(Err(why)) => unsafe { report(error, size, &why) },
+        Err(_) => unsafe { report(error, size, "the plugin host failed") },
+    }
+}
+
+/// # Safety
+/// A live plugin or NULL, `path` NUL-terminated, `error` `size` bytes or NULL; main thread.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_load_state(plugin: *mut ClapjackPluginImpl, path: *const c_char, error: *mut c_char, size: usize) -> bool {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller's.
+        let (Some(p), path) = (unsafe { plugin.as_ref() }, unsafe { arg(path) }) else { return Err("no plugin".to_owned()) };
+        p.instance.load_state(&presets::state_dir(path).to_string_lossy()).map_err(|f| f.message)
+    }));
+    match result {
+        Ok(Ok(())) => true,
+        // SAFETY: the caller's buffer.
+        Ok(Err(why)) => unsafe { report(error, size, &why) },
+        Err(_) => unsafe { report(error, size, "the plugin host failed") },
+    }
+}
+
+/// # Safety
+/// A live plugin or NULL, the strings NUL-terminated (`bank` may be NULL), `uri` `uri_size` and `error` `size` bytes
+/// or NULL; main thread.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn clapjack_save_preset(
+    plugin: *mut ClapjackPluginImpl,
+    base: *const c_char,
+    bank: *const c_char,
+    label: *const c_char,
+    uri: *mut c_char,
+    uri_size: usize,
+    error: *mut c_char,
+    size: usize,
+) -> bool {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller's.
+        let Some(p) = (unsafe { plugin.as_ref() }) else { return Err("no plugin".to_owned()) };
+        // SAFETY: the caller's strings.
+        let (base, bank, label) = unsafe { (arg(base), arg(bank), arg(label)) };
+        if label.is_empty() {
+            return Err("no label".to_owned());
+        }
+        let dir = presets::preset_dir(Path::new(if base.is_empty() { "." } else { base }), &p.name.to_string_lossy(), label);
+        save_state_into(p, &dir)?;
+        let info = presets::PresetInfo { label: label.to_owned(), bank: bank.to_owned(), plugin: p.id.to_string_lossy().into_owned() };
+        presets::write_info(&dir, &info).map_err(|e| format!("can't write {}: {e}", dir.display()))?;
+        Ok(presets::preset_uri(&dir))
+    }));
+    match result {
+        Ok(Ok(made)) => {
+            // SAFETY: the caller's buffer.
+            unsafe { copy_out(made.as_bytes(), uri, uri_size) };
+            true
+        }
+        // SAFETY: the caller's buffer.
+        Ok(Err(why)) => unsafe { report(error, size, &why) },
+        Err(_) => unsafe { report(error, size, "the plugin host failed") },
+    }
+}
+
+/// # Safety
+/// A live plugin or NULL, `bases` NUL-terminated or NULL; main thread.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_preset_count(plugin: *mut ClapjackPluginImpl, bases: *const c_char) -> u32 {
+    guard(0, || {
+        // SAFETY: the caller's.
+        let (Some(p), bases) = (unsafe { plugin.as_ref() }, unsafe { arg(bases) }) else { return 0 };
+        let Ok(mut cached) = p.plugin_presets.lock() else { return 0 };
+        let theirs = cached.get_or_insert_with(|| p.instance.presets()).clone();
+        let dirs: Vec<PathBuf> = bases.split(':').filter(|b| !b.is_empty()).map(PathBuf::from).collect();
+        let ours = presets::scan(&dirs, &p.id.to_string_lossy());
+        let c = |s: String| CString::new(s.replace('\0', "")).unwrap_or_default();
+        let list: Vec<(CString, CString)> = theirs.into_iter().chain(ours).map(|(u, n)| (c(u), c(n))).collect();
+        let n = list.len() as u32;
+        if let Ok(mut listed) = p.listed.lock() {
+            *listed = list;
+        }
+        n
+    })
+}
+
+/// # Safety
+/// A live plugin or NULL, `uri` `uri_size` and `name` `name_size` bytes or NULL; main thread.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_preset(plugin: *const ClapjackPluginImpl, index: u32, uri: *mut c_char, uri_size: usize, name: *mut c_char, name_size: usize) -> bool {
+    guard(false, || {
+        // SAFETY: the caller's.
+        let Some(p) = (unsafe { plugin.as_ref() }) else { return false };
+        let Ok(listed) = p.listed.lock() else { return false };
+        let Some((u, n)) = listed.get(index as usize) else { return false };
+        // SAFETY: the caller's buffers.
+        unsafe {
+            copy_out(u.to_bytes(), uri, uri_size);
+            copy_out(n.to_bytes(), name, name_size);
+        }
+        true
+    })
+}
+
+/// # Safety
+/// A live plugin or NULL, `uri` NUL-terminated, `error` `size` bytes or NULL; main thread.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_load_preset(plugin: *mut ClapjackPluginImpl, uri: *const c_char, error: *mut c_char, size: usize) -> bool {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller's.
+        let (Some(p), uri) = (unsafe { plugin.as_ref() }, unsafe { arg(uri) }) else { return Err("no plugin".to_owned()) };
+        match presets::uri_dir(uri) {
+            Some(dir) => p.instance.load_state(&dir.to_string_lossy()).map_err(|f| f.message),
+            None => p.instance.load_preset(uri).map_err(|f| f.message),
+        }
+    }));
+    match result {
+        Ok(Ok(())) => true,
+        // SAFETY: the caller's buffer.
+        Ok(Err(why)) => unsafe { report(error, size, &why) },
+        Err(_) => unsafe { report(error, size, "the plugin host failed") },
+    }
+}
+
+/// # Safety
+/// A live plugin or NULL, `id` and `value` writable; main thread.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_pop_param(plugin: *mut ClapjackPluginImpl, id: *mut u32, value: *mut f64) -> bool {
+    guard(false, || {
+        // SAFETY: the caller's.
+        let (Some(p), Some(id), Some(value)) = (unsafe { plugin.as_ref() }, unsafe { id.as_mut() }, unsafe { value.as_mut() }) else { return false };
+        while let Some(e) = p.instance.pop_output() {
+            if let Some(change) = from_event(&e).filter(|c| c.kind == CLAPJACK_PARAM_VALUE) {
+                *id = change.id;
+                *value = change.value;
+                return true;
+            }
+        }
+        false
     })
 }
 

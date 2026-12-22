@@ -34,6 +34,7 @@ typedef struct {
   uint32_t        midi_out;    ///< Process port of the MIDI output, or UINT32_MAX
   ClapjackEvent   events[JALV_CLAP_MAX_EVENTS];     ///< This cycle's input events
   ClapjackEvent   out_events[JALV_CLAP_MAX_EVENTS]; ///< This cycle's output events
+  void*           world; ///< An empty LilvWorld: the parameter controls' symbol and label nodes
 } JalvClap;
 
 /// Whether the plugin argument names a CLAP plugin: PATH.clap, or PATH.clap#ID
@@ -48,6 +49,42 @@ jalv_open_clap(Jalv* jalv, const char* arg);
 /// Free the plugin (after the process thread stopped). Main thread.
 void
 jalv_close_clap(Jalv* jalv);
+
+// The zynthian protocol's commands for a CLAP plugin (src/zynthian.c dispatches; all main thread)
+
+/// The plugin's main-thread work, then a #CTR> line for each parameter it changed (jalv_update)
+void
+jalv_clap_update(Jalv* jalv);
+
+/// A parameter control's current value (as the host last knew it)
+double
+jalv_clap_value(const Jalv* jalv, const void* control);
+
+/// Set a parameter control's value: it reaches the plugin at the next block
+void
+jalv_clap_set(Jalv* jalv, const void* control, double value);
+
+/// "presets": a #PRS> line per preset (the plugin's own, then the host-side ones under PWD and
+/// CLAPJACK_PRESET_PATH)
+void
+jalv_clap_print_presets(Jalv* jalv);
+
+/// "preset URI" (presetd/presetn alike: a CLAP preset or state sets what it holds)
+void
+jalv_clap_load_preset(Jalv* jalv, const char* uri);
+
+/// "save preset [BANK,]LABEL": a host-side preset in PWD/PLUGIN.presets.clap/LABEL/, "#PRS> URI (LABEL)" or
+/// "#STA> error save preset: REASON"
+void
+jalv_clap_save_preset(Jalv* jalv, const char* arg);
+
+/// "save state DIR": "#STA> saved DIR" or "#STA> error save state: REASON"
+void
+jalv_clap_save_state(Jalv* jalv, const char* dir);
+
+/// "load state PATH": "#STA> loaded PATH" or "#STA> error load state: REASON"
+void
+jalv_clap_load_state(Jalv* jalv, const char* path);
 
 JALV_END_DECLS
 

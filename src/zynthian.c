@@ -89,6 +89,15 @@ print_current_line(const Jalv* const    jalv,
                    const int            index,
                    const Control* const control)
 {
+  if (control->type == CLAP_PARAM) { // clapjack: the value the host knows now
+    fprintf(stdout,
+            "%s %d#%s=%f\n",
+            prefix,
+            index,
+            lilv_node_as_string(control->symbol),
+            jalv_clap_value(jalv, control));
+    return;
+  }
   if (control->type != PORT || !jalv_automation_drives(jalv, (uint32_t)index)) {
     print_line(jalv, prefix, index, control);
     return;
@@ -563,21 +572,44 @@ zyn_process_command(Jalv* const jalv, const char* const line)
   } else if (!strncmp(line, "bypass ", 7)) {
     zyn_set_bypass(jalv, line + 7);
   } else if (!strncmp(line, "save preset ", 12)) {
-    save_preset(jalv, line + 12);
+    if (jalv->process.clap) {
+      jalv_clap_save_preset(jalv, line + 12);
+    } else {
+      save_preset(jalv, line + 12);
+    }
   } else if (!strncmp(line, "save state ", 11)) {
-    save_state(jalv, line + 11);
+    if (jalv->process.clap) {
+      jalv_clap_save_state(jalv, line + 11);
+    } else {
+      save_state(jalv, line + 11);
+    }
   } else if (!strncmp(line, "load state ", 11)) {
-    load_state(jalv, line + 11);
+    if (jalv->process.clap) {
+      jalv_clap_load_state(jalv, line + 11);
+    } else {
+      load_state(jalv, line + 11);
+    }
   } else if (!strcmp(line, "controls")) {
     zyn_print_controls(jalv, true, false);
   } else if (!strcmp(line, "monitors")) {
     zyn_print_controls(jalv, false, true);
   } else if (!strcmp(line, "presets")) {
-    jalv_unload_presets(jalv);
-    jalv_load_presets(jalv, print_preset, NULL);
-    fflush(stdout);
+    if (jalv->process.clap) {
+      jalv_clap_print_presets(jalv);
+    } else {
+      jalv_unload_presets(jalv);
+      jalv_load_presets(jalv, print_preset, NULL);
+      fflush(stdout);
+    }
   } else if (!strncmp(line, "preset ", 7)) {
-    load_preset(jalv, line + 7);
+    if (jalv->process.clap) {
+      jalv_clap_load_preset(jalv, line + 7);
+    } else {
+      load_preset(jalv, line + 7);
+    }
+  } else if (jalv->process.clap &&
+             (!strncmp(line, "presetd ", 8) || !strncmp(line, "presetn ", 8))) {
+    jalv_clap_load_preset(jalv, line + 8); // a CLAP preset sets what it holds
   } else if (!strncmp(line, "presetd ", 8) || !strncmp(line, "presetn ", 8)) {
     // Defaulting the controls the preset lacks (d) or never (n), whatever -D says
     const int unset_default  = jalv->opts.unset_default;
@@ -671,6 +703,18 @@ zyn_print_prompt(Jalv* const jalv)
       const struct timespec delay = {0, 5000000};
       nanosleep(&delay, NULL);
       jalv_update(jalv);
+    }
+  }
+
+  // clapjack: the parameters' initial values, as jalv prints its control ports' (the outputs with -p)
+  if (jalv->process.clap) {
+    for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
+      const Control* const control = jalv->controls.controls[i];
+      if (control->is_writable) {
+        print_current_line(jalv, "#CTR>", (int)i, control);
+      } else if (jalv->opts.print_controls) {
+        print_current_line(jalv, "#MON>", (int)i, control);
+      }
     }
   }
 

@@ -49,6 +49,15 @@ typedef struct {
   uint16_t denominator; ///< Time signature
 } ClapjackTransport;
 
+/// Parameter flags (ClapjackParam.flags): CLAP's CLAP_PARAM_* values
+enum {
+  CLAPJACK_PARAM_STEPPED  = 1 << 0, ///< Integer values only
+  CLAPJACK_PARAM_PERIODIC = 1 << 1, ///< Wraps around
+  CLAPJACK_PARAM_HIDDEN   = 1 << 2, ///< Not for the user
+  CLAPJACK_PARAM_READONLY = 1 << 3, ///< The plugin's output, not settable
+  CLAPJACK_PARAM_BYPASS   = 1 << 4, ///< The plugin's own bypass
+};
+
 /// A parameter
 typedef struct {
   uint32_t id;            ///< CLAP parameter id
@@ -106,6 +115,53 @@ clapjack_set_param(ClapjackPlugin* plugin, uint32_t id, double value);
 /// update of the main loop).
 void
 clapjack_service(ClapjackPlugin* plugin);
+
+/// The next parameter change the plugin reported (its own UI, its automation, a preset or state load), main
+/// thread: false when there are none left.
+bool
+clapjack_pop_param(ClapjackPlugin* plugin, uint32_t* id, double* value);
+
+/// Save the plugin's state into the directory `dir` (made if missing; its files replaced): `plugin.id` and
+/// `state.clap`. False with `error` (`size` bytes) saying why not. Main thread.
+bool
+clapjack_save_state(ClapjackPlugin* plugin, const char* dir, char* error, size_t size);
+
+/// Load a state saved with clapjack_save_state: its directory, or its `state.clap`. False with `error`. Main thread.
+bool
+clapjack_load_state(ClapjackPlugin* plugin, const char* path, char* error, size_t size);
+
+/// Save a host-side preset: the plugin's state in `BASE/PLUGIN.presets.clap/LABEL/` with `preset.txt` (label, bank,
+/// plugin id); `bank` may be NULL. Its URI (`file://DIR/`) into `uri` (`uri_size` bytes). False with `error`.
+/// Main thread.
+bool
+clapjack_save_preset(ClapjackPlugin* plugin,
+                     const char*     base,
+                     const char*     bank,
+                     const char*     label,
+                     char*           uri,
+                     size_t          uri_size,
+                     char*           error,
+                     size_t          size);
+
+/// List the presets: the plugin's own (CLAP preset discovery, asked once), then the host-side ones of this plugin
+/// under each directory of `bases` (`:`-separated, may be NULL). Their number; clapjack_preset() reads them.
+/// Main thread.
+uint32_t
+clapjack_preset_count(ClapjackPlugin* plugin, const char* bases);
+
+/// Preset `index` of the last clapjack_preset_count(): its URI and name. False: no such index.
+bool
+clapjack_preset(const ClapjackPlugin* plugin,
+                uint32_t              index,
+                char*                 uri,
+                size_t                uri_size,
+                char*                 name,
+                size_t                name_size);
+
+/// Load a preset by its URI: the plugin's own (`clap-preset:...`) or a host-side one (`file://DIR/`). False with
+/// `error`. Main thread.
+bool
+clapjack_load_preset(ClapjackPlugin* plugin, const char* uri, char* error, size_t size);
 
 /// Run one block (audio thread): `inputs` and `outputs` are the audio ports' channels in port order (`ni`, `no` of
 /// them; a NULL input is silence), `frames` at most max_frames, `events` (`count`, in frame order) at their frames,
