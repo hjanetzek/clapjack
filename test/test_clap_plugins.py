@@ -11,11 +11,15 @@ server (JACK-Client, numpy).
   nothing on its input the output is the parameter's value at each frame. A SET stamped for a JACK frame in the
   middle of a block (`at @FRAME set 0 0.5`) shows first at exactly that frame (the plugin smooths from there), and
   the value is reached; a ramp rises steadily to its target; `release` keeps the value.
+- Latency (com.github.free-audio.clap.latency): it delays by 0.2 s and says so (CLAP's latency extension); its
+  output port's capture latency in JACK is those frames, and DC Offset's is 0.
+- With --automation-order and --jack-metadata: the order port's #AUT> line, and each port's order and pretty name
+  (the plugin's port name and the channel) as JACK metadata.
 - Gain (com.github.free-audio.clap.gain): its built-in presets (CLAP preset discovery) are listed by `presets` as
   clap-preset: URIs (Unity, Quiet, Boost 6.5), and `preset URI` of Quiet sets its gain to -12 dB (#CTR>).
 
 With PipeWire's JACK: `pw-jack python3 test/...`."""
-import jack, numpy as np, os, queue, subprocess, sys, threading, time
+import ctypes, jack, numpy as np, os, queue, subprocess, sys, threading, time
 
 jalv = os.path.abspath(sys.argv[1])
 bundle = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -34,9 +38,9 @@ def check(what, ok, detail):
 class Clapjack:
     """A clapjack running one plugin of the bundle, its stdout read by a thread of its own."""
 
-    def __init__(self, name, plugin_id):
+    def __init__(self, name, plugin_id, options=()):
         self.name = name
-        self.p = subprocess.Popen([jalv, "-n", name, f"{bundle}#{plugin_id}"], stdin=subprocess.PIPE,
+        self.p = subprocess.Popen([jalv, "-n", name, *options, f"{bundle}#{plugin_id}"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.out = queue.Queue()
         threading.Thread(target=lambda: [self.out.put(l.rstrip("\n")) for l in self.p.stdout], daemon=True).start()
@@ -134,6 +138,69 @@ check("dc-offset: no #CTR> for automated values", echoes == [], echoes)
 check("dc-offset: quit, status 0", dc.quit() == 0, "")
 c.deactivate()
 c.close()
+
+# --- Latency: reported to JACK ---------------------------------------------------------------------------
+
+class JackLatency:
+    """A port's capture latency, through libjack itself (JACK-Client has no call for it)."""
+
+    class Range(ctypes.Structure):
+        _fields_ = [("min", ctypes.c_uint32), ("max", ctypes.c_uint32)]
+
+    def __init__(self):
+        self.lib = ctypes.CDLL("libjack.so.0")
+        self.lib.jack_client_open.restype = ctypes.c_void_p
+        self.lib.jack_client_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p]
+        self.lib.jack_port_by_name.restype = ctypes.c_void_p
+        self.lib.jack_port_by_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        self.lib.jack_port_get_latency_range.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(self.Range)]
+        self.lib.jack_client_close.argtypes = [ctypes.c_void_p]
+        self.client = self.lib.jack_client_open(b"cjlatency", 1, None)  # JackNoStartServer
+
+    def capture(self, port):
+        p = self.lib.jack_port_by_name(self.client, port.encode())
+        if not p:
+            return None
+        r = self.Range()
+        self.lib.jack_port_get_latency_range(p, 0, ctypes.byref(r))  # JackCaptureLatency
+        return (r.min, r.max)
+
+    def close(self):
+        self.lib.jack_client_close(self.client)
+
+
+probe = JackLatency()
+for plugin_id, seconds in (("com.github.free-audio.clap.latency", 0.2), ("com.github.free-audio.clap.dc-offset", 0.0)):
+    name = "cjlat" if seconds else "cjnolat"
+    run = Clapjack(name, plugin_id)
+    expected = int(seconds * jack.Client("cjrate", no_start_server=True).samplerate)
+    got = None
+    for _ in range(40):  # JACK asks the client for its latencies a moment after it activates
+        got = probe.capture(f"{name}:out_1")
+        if got == (expected, expected):
+            break
+        time.sleep(0.05)
+    check(f"{plugin_id.rsplit('.', 1)[1]}: capture latency {expected} frames in JACK", got == (expected, expected), got)
+    run.quit()
+probe.close()
+
+# --- The order port and JACK metadata -----------------------------------------------------------------------
+
+meta = Clapjack("cjmeta", "com.github.free-audio.clap.dc-offset", ("--automation-order", "--jack-metadata"))
+check("order port: #AUT> order line", "#AUT> order cjmeta:automation_in" in meta.start, meta.start)
+watcher = jack.Client("cjwatch", no_start_server=True)
+props = {}
+for _ in range(20):
+    props = {p.name: jack.get_properties(p.uuid) for p in watcher.get_ports("cjmeta:out_")}
+    if props:
+        break
+    time.sleep(0.05)
+out1 = props.get("cjmeta:out_1", {})
+order_key, name_key = "http://jackaudio.org/metadata/order", "http://jackaudio.org/metadata/pretty-name"
+check("jack metadata: out_1's order and pretty name",
+      out1.get(order_key, (b"",))[0] == b"2" and out1.get(name_key, (b"",))[0] == b"main 1", out1)
+watcher.close()
+check("order port: quit, status 0", meta.quit() == 0, "")
 
 # --- Gain: the plugin's own presets -------------------------------------------------------------------------
 

@@ -206,6 +206,7 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
   clap->inputs         = (const float**)calloc(clap->n_inputs + 1U, sizeof(float*));
   clap->outputs        = (float**)calloc(clap->n_outputs + 1U, sizeof(float*));
   clap->midi_in        = UINT32_MAX;
+  clap->reported_latency = UINT32_MAX;
   clap->midi_out       = UINT32_MAX;
 
   // Its ports: the audio channels, then a MIDI port each way where it has note ports
@@ -251,6 +252,10 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
     }
   }
   jalv_log(&jalv->log, JALV_LOG_INFO, "Parameters: %zu", jalv->controls.n_controls);
+
+  // Its latency, which the JACK latency callback adds to the ports' (as an LV2 latency port's)
+  proc->plugin_latency = clapjack_latency(plugin);
+  jalv_log(&jalv->log, JALV_LOG_INFO, "Latency: %u frames", proc->plugin_latency);
 
   // JACK ports for them, and the bypass's pairs
   jalv_backend_set_metadata(jalv->backend, jalv->opts.jack_metadata);
@@ -323,6 +328,16 @@ jalv_clap_update(Jalv* const jalv)
     return;
   }
   clapjack_service(clap->plugin);
+
+  // Its latency to JACK: once running (JACK, PipeWire's too, asks the latency callback
+  // only when told to recompute), and again whenever the plugin changes it (it restarts
+  // for that)
+  const uint32_t latency = clapjack_latency(clap->plugin);
+  if (latency != clap->reported_latency && jalv->process.run_state == JALV_RUNNING) {
+    jalv->process.plugin_latency = latency;
+    clap->reported_latency       = latency;
+    jalv_backend_recompute_latencies(jalv->backend);
+  }
 
   // What the plugin reported, then what changed otherwise (a preset or state load): a #CTR> line each, and
   // none for a value the host set itself (the control has it already)

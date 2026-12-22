@@ -95,6 +95,10 @@ clapjack_audio_port_channels(const ClapjackPlugin* plugin, bool input, uint32_t 
 void
 clapjack_audio_port_name(const ClapjackPlugin* plugin, bool input, uint32_t port, char* name, size_t size);
 
+/// The plugin's latency in frames (CLAP's latency extension; 0 without), as of its last activation
+uint32_t
+clapjack_latency(const ClapjackPlugin* plugin);
+
 /// Note ports of a direction (notes and MIDI)
 uint32_t
 clapjack_note_ports(const ClapjackPlugin* plugin, bool input);

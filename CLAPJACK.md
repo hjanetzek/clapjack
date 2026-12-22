@@ -12,6 +12,16 @@ to it (`rust/`, `src/clap_plugin.h`). The program is AGPL-3.0-or-later once buil
 `#ID` picks a plugin in a file with several (default: its first). Without `-n` the file's name names the JACK
 client. The plugin is made for JACK's sample rate and block length.
 
+**Latency:** the plugin's (CLAP's latency extension) is reported to JACK as an LV2 plugin's latency port is: on its
+output ports' capture latency and its input ports' playback latency, once it runs and again when the plugin
+changes it. (jalv's latency callback had set it on the ports it read from, the same direction, so no port
+downstream saw it; fixed here for LV2 as well.)
+
+**Options:** `-n`, `-b`, `-p`, `--automation-fd/-shm`, `--automation-order` (the order port) and `--jack-metadata`
+(each port's order and pretty name, from the plugin's port name) work as for LV2. `-B` (LV2 bundles) and `-D`
+(LV2 preset defaults) don't apply to a CLAP plugin. Without a GUI frontend `ui` answers `error: invalid command`,
+as jalv's console does.
+
 **Ports:** one JACK audio port per channel of its audio ports (`in_1`, `in_2`, …, `out_1`, `out_2`, …; the soft
 bypass pairs them as for LV2), `midi_in` and `midi_out` where it has note ports. MIDI in and out are short messages
 at their frames (no SysEx yet). The transport is JACK's (bars and beats where JACK has them).
@@ -66,7 +76,8 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   `release`, no echoes, `automation stats`); levels compared as ratios, since Kars's note decays.
 - `test/test_clap_plugins.py build/jalv PATH/clap-plugins.clap`: with free-audio's example plugins (built from
   https://github.com/free-audio/clap-plugins): DC Offset's output is its parameter, so a SET stamped for a frame in
-  the middle of a block must show first at exactly that frame; a ramp, a release; Gain's built-in presets listed as
+  the middle of a block must show first at exactly that frame; a ramp, a release; Latency's 0.2 s as its output's
+  capture latency in JACK; the order port and the ports' JACK metadata; Gain's built-in presets listed as
   clap-preset: URIs and loaded.
 - `cargo test` in `rust/`: the C interface, presets and states on disk, and real plugins played on an audio thread
   (`rust/tests/play.rs`; `CLAPJACK_TEST_PLUGINS` to name others).

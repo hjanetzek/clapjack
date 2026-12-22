@@ -334,6 +334,14 @@ pub unsafe extern "C" fn clapjack_audio_port_name(plugin: *const ClapjackPluginI
 /// # Safety
 /// A live plugin or NULL.
 #[no_mangle]
+pub unsafe extern "C" fn clapjack_latency(plugin: *const ClapjackPluginImpl) -> u32 {
+    // SAFETY: the caller's.
+    guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.instance.latency()))
+}
+
+/// # Safety
+/// A live plugin or NULL.
+#[no_mangle]
 pub unsafe extern "C" fn clapjack_note_ports(plugin: *const ClapjackPluginImpl, input: bool) -> u32 {
     // SAFETY: the caller's.
     unsafe { plugin.as_ref() }.map_or(0, |p| if input { p.note_inputs } else { p.note_outputs })
