@@ -451,9 +451,37 @@ endif
 # Programs #
 ############
 
+# clapjack: the CLAP host, a Rust static library (rust/, over Oscairn's CLAP host in third_party/oscairn)
+cargo = find_program('cargo')
+clapjack_host_lib = custom_target(
+  'clapjack_host',
+  output: 'libclapjack_host.a',
+  command: [
+    files('tools/cargo-staticlib.sh'),
+    cargo,
+    jalv_src_root / 'rust',
+    jalv_build_root / 'cargo',
+    '@OUTPUT@',
+    get_option('buildtype'),
+  ],
+  build_always_stale: true, # cargo knows what changed
+  console: true,
+)
+clapjack_host_dep = declare_dependency(
+  link_with: clapjack_host_lib,
+  dependencies: [
+    cc.find_library('dl', required: false),
+    cc.find_library('rt', required: false),
+    cc.find_library('util', required: false),
+    m_dep,
+    thread_dep,
+  ],
+)
+
 common_sources = files(
   'src/any_value.c',
   'src/automation.c',
+  'src/clap.c',
   'src/comm.c',
   'src/control.c',
   'src/dumper.c',
@@ -480,6 +508,7 @@ program_sources = sources + files('src/main.c')
 
 common_dependencies = [
   backend_dep,
+  clapjack_host_dep,
   lilv_dep,
   m_dep,
   serd_dep,

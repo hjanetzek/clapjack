@@ -750,7 +750,7 @@ zyn_quick_exit(Jalv* const jalv, const int status)
 {
   zyn_exit_timeout_start();
 
-  if (jalv->world) {
+  if (jalv->world || jalv->process.clap) {
     if (jalv->process.run_state == JALV_RUNNING) {
       jalv_deactivate(jalv); // Audio, plugin deactivate, worker
     }
@@ -766,6 +766,7 @@ zyn_quick_exit(Jalv* const jalv, const int status)
     if (jalv->process.instance) {
       lilv_instance_free(jalv->process.instance); // The plugin's cleanup
     }
+    jalv_close_clap(jalv); // clapjack: the CLAP plugin's
     if (jalv->temp_dir) {
       zix_remove(jalv->temp_dir);
     }

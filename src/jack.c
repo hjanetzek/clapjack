@@ -72,7 +72,9 @@ buffer_size_cb(const jack_nframes_t nframes, void* const data)
     jack_port_type_get_buffer_size(backend->client, JACK_DEFAULT_MIDI_TYPE);
 #endif
   if (proc->run_state == JALV_RUNNING) {
-    jalv_process_activate(proc, backend->urids, proc->instance, settings);
+    if (!proc->clap) { // clapjack: a CLAP plugin keeps the block length it was made for
+      jalv_process_activate(proc, backend->urids, proc->instance, settings);
+    }
   }
   return 0;
 }
@@ -307,6 +309,114 @@ post_process_output_port(JalvProcess* const     proc,
   }
 }
 
+/// clapjack: the transport as a CLAP plugin gets it, at the cycle's start
+static ClapjackTransport
+clap_transport(const TransportData* const data, const float rate, const float bpm)
+{
+  const jack_position_t* const pos = &data->pos;
+  ClapjackTransport            t   = {0};
+  t.valid                          = true;
+  t.playing                        = data->state == JackTransportRolling;
+  if (pos->valid & JackPositionBBT) {
+    t.tempo       = pos->beats_per_minute;
+    t.numerator   = (uint16_t)pos->beats_per_bar;
+    t.denominator = (uint16_t)pos->beat_type;
+    t.bar         = pos->bar - 1;
+    t.bar_start   = (double)(pos->bar - 1) * pos->beats_per_bar;
+    t.beat        = t.bar_start + (double)(pos->beat - 1) +
+             (pos->ticks_per_beat > 0.0 ? pos->tick / pos->ticks_per_beat : 0.0);
+  } else {
+    t.tempo = bpm;
+    t.beat  = rate > 0.0f ? (double)pos->frame / rate * bpm / 60.0 : 0.0;
+  }
+  return t;
+}
+
+REALTIME static void
+process_bypass(JalvProcess* proc, int bypass, jack_nframes_t nframes);
+
+/// clapjack: run the CLAP plugin for a cycle: JACK's audio and MIDI in, its audio and MIDI out
+REALTIME static void
+process_clap(JalvBackend* const         backend,
+             JalvProcess* const         proc,
+             const TransportData* const xport,
+             const jack_nframes_t       nframes)
+{
+  JalvClap* const clap = proc->clap;
+  for (uint32_t c = 0U; c < clap->n_inputs; ++c) {
+    clap->inputs[c] = (const float*)jack_port_get_buffer(
+      proc->ports[clap->input_port[c]].sys_port, nframes);
+  }
+  for (uint32_t c = 0U; c < clap->n_outputs; ++c) {
+    clap->outputs[c] = (float*)jack_port_get_buffer(
+      proc->ports[clap->output_port[c]].sys_port, nframes);
+  }
+
+  // MIDI in, short messages at their frames
+  uint32_t n = 0U;
+  if (clap->midi_in != UINT32_MAX && proc->ports[clap->midi_in].sys_port) {
+    void* const    buf   = jack_port_get_buffer(proc->ports[clap->midi_in].sys_port, nframes);
+    const uint32_t count = jack_midi_get_event_count(buf);
+    for (uint32_t i = 0U; i < count && n < JALV_CLAP_MAX_EVENTS; ++i) {
+      jack_midi_event_t ev;
+      if (jack_midi_event_get(&ev, buf, i) || ev.size < 1U || ev.size > 3U) {
+        continue; // SysEx: not yet
+      }
+      ClapjackEvent* const e = &clap->events[n++];
+      memset(e, 0, sizeof(*e));
+      e->frame = ev.time;
+      e->kind  = CLAPJACK_MIDI;
+      e->size  = (uint32_t)ev.size;
+      memcpy(e->data, ev.buffer, ev.size);
+    }
+  }
+
+  const ClapjackTransport t =
+    clap_transport(xport, backend->settings->sample_rate, proc->transport.bpm);
+
+  // Run it, unless bypassed (then its outputs are the inputs, crossfaded)
+  const int bypass = __atomic_load_n(&proc->bypass, __ATOMIC_ACQUIRE);
+  bool      ran    = false;
+  if (bypass != JALV_BYPASS_ON) {
+    ran = clapjack_process(clap->plugin,
+                           clap->inputs,
+                           clap->n_inputs,
+                           clap->outputs,
+                           clap->n_outputs,
+                           nframes,
+                           clap->events,
+                           n,
+                           &t);
+    if (!ran) {
+      for (uint32_t c = 0U; c < clap->n_outputs; ++c) {
+        memset(clap->outputs[c], 0, sizeof(float) * nframes);
+      }
+    }
+  }
+  if (bypass != JALV_BYPASS_OFF) {
+    process_bypass(proc, bypass, nframes);
+  }
+
+  // MIDI out, in time order
+  if (clap->midi_out != UINT32_MAX && proc->ports[clap->midi_out].sys_port) {
+    void* const buf = jack_port_get_buffer(proc->ports[clap->midi_out].sys_port, nframes);
+    jack_midi_clear_buffer(buf);
+    const uint32_t m =
+      ran ? clapjack_output_events(clap->plugin, clap->out_events, JALV_CLAP_MAX_EVENTS) : 0U;
+    jack_nframes_t last = 0U;
+    for (uint32_t i = 0U; i < m; ++i) {
+      const ClapjackEvent* const e = &clap->out_events[i];
+      if (e->kind != CLAPJACK_MIDI || !e->size) {
+        continue;
+      }
+      jack_nframes_t frame = e->frame < nframes ? e->frame : nframes - 1U;
+      frame                = frame < last ? last : frame;
+      last                 = frame;
+      jack_midi_event_write(buf, frame, e->data, e->size);
+    }
+  }
+}
+
 /// Jack process callback
 /// Size of the ring for the events the UI sends while bypassed (soft bypass)
 #define BYPASS_DEFERRED_SIZE 65536U
@@ -456,6 +566,12 @@ process_cb(const jack_nframes_t nframes, void* const data)
   // Process and update transport data
   process_transport(
     &proc->transport, &xport, &proc->forge, urids, backend->client, nframes);
+
+  // clapjack: a CLAP plugin runs on the JACK buffers directly
+  if (proc->clap) {
+    process_clap(backend, proc, &xport, nframes);
+    return 0;
+  }
 
   // Timed automation: the records due in this cycle (control port values, and the
   // properties' patch:Set events merged into the control input)
@@ -680,7 +796,9 @@ jalv_backend_activate_port(JalvBackend* const backend,
 
   // Connect unsupported ports to NULL (known to be optional by this point)
   if (port->flow == FLOW_UNKNOWN || port->type == TYPE_UNKNOWN) {
-    lilv_instance_connect_port(proc->instance, port_index, NULL);
+    if (proc->instance) {
+      lilv_instance_connect_port(proc->instance, port_index, NULL);
+    }
     return;
   }
 
@@ -693,8 +811,10 @@ jalv_backend_activate_port(JalvBackend* const backend,
   case TYPE_UNKNOWN:
     break;
   case TYPE_CONTROL:
-    lilv_instance_connect_port(
-      proc->instance, port_index, &proc->controls_buf[port_index]);
+    if (proc->instance) {
+      lilv_instance_connect_port(
+        proc->instance, port_index, &proc->controls_buf[port_index]);
+    }
     break;
   case TYPE_AUDIO:
     port->sys_port = jack_port_register(

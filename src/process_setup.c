@@ -41,6 +41,7 @@ jalv_process_init(JalvProcess* const     proc,
   proc->get_msg.body.otype = urids->patch_Get;
 
   proc->instance           = NULL;
+  proc->clap               = NULL;
   proc->ui_to_plugin       = NULL;
   proc->plugin_to_ui       = NULL;
   proc->worker             = NULL;

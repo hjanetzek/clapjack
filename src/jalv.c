@@ -3,6 +3,8 @@
 
 #include "jalv.h"
 
+#include "clap.h"
+
 #include "any_value.h"
 #include "automation.h"
 #include "backend.h"
@@ -568,7 +570,7 @@ update_error(Jalv* const jalv, const char* const message)
 int
 jalv_update(Jalv* jalv)
 {
-  if (!jalv->world) {
+  if (!jalv->world && !jalv->process.clap) {
     return 0; // Not opened yet
   }
 
@@ -579,6 +581,11 @@ jalv_update(Jalv* jalv)
   }
 
   jalv->updating = true;
+
+  // clapjack: the CLAP plugin's main-thread work (timers, fd callbacks, its requests)
+  if (jalv->process.clap) {
+    clapjack_service(jalv->process.clap->plugin);
+  }
 
   // Emit UI events
   ZixRing* const    ring   = jalv->process.plugin_to_ui;
@@ -968,6 +975,11 @@ jalv_open(Jalv* const jalv, const char* const load_arg)
 {
   JalvSettings* const settings = &jalv->settings;
 
+  // clapjack: a CLAP plugin (PATH.clap[#ID]) instead of an LV2 one
+  if (jalv_is_clap(load_arg)) {
+    return jalv_open_clap(jalv, load_arg);
+  }
+
   settings->max_block_length = jalv->opts.block_length;
   settings->midi_buf_size    = 1024U;
   settings->ring_size        = jalv->opts.ring_size;
@@ -1187,7 +1199,9 @@ jalv_activate(Jalv* const jalv)
     if (jalv->process.worker) {
       jalv_worker_launch(jalv->process.worker);
     }
-    lilv_instance_activate(jalv->process.instance);
+    if (jalv->process.instance) { // clapjack: a CLAP plugin is active once loaded
+      lilv_instance_activate(jalv->process.instance);
+    }
     jalv_backend_activate(jalv->backend);
   }
 
@@ -1229,6 +1243,7 @@ jalv_close(Jalv* const jalv)
   if (jalv->process.instance) {
     lilv_instance_free(jalv->process.instance);
   }
+  jalv_close_clap(jalv); // clapjack: the CLAP plugin's
 
   // Clean up
   lilv_state_free(jalv->preset);
