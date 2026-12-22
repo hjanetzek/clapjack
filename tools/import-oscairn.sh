@@ -9,7 +9,7 @@
 #
 # OSCAIRN_REPOSITORY: a local clone of Oscairn. COMMIT: what to import (default: the one in third_party/oscairn/COMMIT).
 # The result is committed by hand, one commit per import ("Import oscairn SHORT"). A patch that doesn't apply any more
-# stops the script with the conflict left for a three-way merge (git apply -3); fix it, then refresh the patch file.
+# stops the script with its rejected hunks in *.rej files; fix them, then refresh the patch file.
 
 set -eu
 
@@ -37,10 +37,16 @@ mkdir -p "$target"
 git -C "$repository" archive --format=tar "$commit" $paths | tar -x -C "$target"
 echo "$commit" > "$target/COMMIT"
 
+# On the files alone (not the index: it holds the last import's patched files). A patch that doesn't fit any more
+# leaves its rejected hunks in *.rej files: fix those, then refresh the patch from the result.
 for patch in "$root"/patches/*.patch; do
     [ -e "$patch" ] || break
     echo "import-oscairn: applying $(basename "$patch")"
-    git -C "$root" apply -3 "$patch"
+    if ! git -C "$root" apply "$patch"; then
+        git -C "$root" apply --reject "$patch" || true
+        echo "import-oscairn: $(basename "$patch") doesn't apply: see the *.rej files" >&2
+        exit 1
+    fi
 done
 
 echo "import-oscairn: oscairn $(git -C "$repository" rev-parse --short "$commit") in third_party/oscairn"

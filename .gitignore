@@ -14,3 +14,4 @@
 /subprojects/suil-0.10.26/
 /subprojects/zix-0.8.2/
 /target/
+/third_party/oscairn/core/clap-host/rust/Cargo.lock

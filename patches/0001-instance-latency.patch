@@ -1,0 +1,36 @@
+Instance::latency(): the plugin's latency, for the host to report it
+
+Oscairn's host reads a CLAP plugin's latency (CLAP_EXT_LATENCY) at each
+activation into Host::latency_frames, but nothing outside the host module
+can read it. clapjack reports it to JACK (as jalv does for an LV2 plugin's
+latency port), so that JACK's latency compensation sees it.
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
+index a09173c..c3379f0 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/host.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
+@@ -393,7 +393,7 @@ pub struct Host {
+     pub flush: AtomicBool,
+     pub panic: AtomicBool,
+     rescan: AtomicU32,
+-    latency_frames: AtomicU32,
++    pub(crate) latency_frames: AtomicU32,
+     pub blocks: AtomicU64,
+     pub dropped: AtomicU64,
+     pub errors: AtomicU64,
+diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+index 8aca823..9654c01 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+@@ -587,6 +587,11 @@ impl Instance {
+         // SAFETY: the audio thread's block output, n of them, read on it between blocks, as rust_clap_output_events lends it.
+         unsafe { std::slice::from_raw_parts(events, n) }
+     }
++    /// The plugin's latency in frames (CLAP's latency extension), as it reported it at its last activation; a
++    /// plugin whose latency changes asks for a restart, and reports the new one then.
++    pub fn latency(&self) -> u32 {
++        self.0.latency_frames.load(std::sync::atomic::Ordering::SeqCst)
++    }
+     pub fn output_event_drops(&self) -> u64 {
+         self.0.output_drops.load(SeqCst)
+     }

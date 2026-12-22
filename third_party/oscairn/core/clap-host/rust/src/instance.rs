@@ -587,6 +587,11 @@ impl Instance {
         // SAFETY: the audio thread's block output, n of them, read on it between blocks, as rust_clap_output_events lends it.
         unsafe { std::slice::from_raw_parts(events, n) }
     }
+    /// The plugin's latency in frames (CLAP's latency extension), as it reported it at its last activation; a
+    /// plugin whose latency changes asks for a restart, and reports the new one then.
+    pub fn latency(&self) -> u32 {
+        self.0.latency_frames.load(std::sync::atomic::Ordering::SeqCst)
+    }
     pub fn output_event_drops(&self) -> u64 {
         self.0.output_drops.load(SeqCst)
     }
