@@ -202,6 +202,10 @@ impl Instance {
     pub fn uses_clap_notes(&self, port: u32) -> bool {
         self.0.note_inputs.with(|v| v.get(port as usize).is_some_and(|p| p.supported_dialects & CLAP_NOTE_DIALECT_CLAP != 0))
     }
+    /// A note input port's dialects (CLAP's note-ports extension): (supported, preferred); None past the ports.
+    pub fn note_dialects(&self, port: u32) -> Option<(u32, u32)> {
+        self.0.note_inputs.with(|v| v.get(port as usize).map(|p| (p.supported_dialects, p.preferred_dialect)))
+    }
     pub fn takes_sysex(&self) -> bool {
         self.0.note_inputs.with(|v| midi_port(v))
     }

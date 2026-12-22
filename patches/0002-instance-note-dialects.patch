@@ -1,0 +1,23 @@
+Instance::note_dialects(): a note port's supported and preferred dialects
+
+Oscairn's host keeps each note input port's clap_note_port_info, but
+Instance tells only whether a port takes CLAP notes. clapjack turns JACK
+MIDI into CLAP notes and note expressions (MPE) when the port prefers CLAP
+notes, and passes it raw when it prefers MIDI, as zynthian-omx's clap stage
+does: it needs the preferred dialect too.
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+index 9654c01..9521a3d 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+@@ -202,6 +202,10 @@ impl Instance {
+     pub fn uses_clap_notes(&self, port: u32) -> bool {
+         self.0.note_inputs.with(|v| v.get(port as usize).is_some_and(|p| p.supported_dialects & CLAP_NOTE_DIALECT_CLAP != 0))
+     }
++    /// A note input port's dialects (CLAP's note-ports extension): (supported, preferred); None past the ports.
++    pub fn note_dialects(&self, port: u32) -> Option<(u32, u32)> {
++        self.0.note_inputs.with(|v| v.get(port as usize).map(|p| (p.supported_dialects, p.preferred_dialect)))
++    }
+     pub fn takes_sysex(&self) -> bool {
+         self.0.note_inputs.with(|v| midi_port(v))
+     }
