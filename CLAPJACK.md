@@ -39,8 +39,21 @@ Everything in ZYNTHIAN.md holds unless said here.
 - **`preset URI`** loads either kind; `presetd` and `presetn` do the same (a CLAP preset or state sets what it
   holds). A failure is `error: unknown preset <URI>: REASON` on stderr.
 
-Not yet (see the plan's milestones): timed automation (`at`, `ramp`, `release`, TPI), `base`, CLAP's state-context
-for presets, MPE, the plugin's own window (`ui`), SysEx, block lengths beyond the one the plugin was made for.
+## Timed automation
+
+The TPI area of ZYNTHIAN.md (`--automation-fd`, `--automation-shm`, the command line's `at`, `ramp`, `release`,
+`automation stats`; targets are control indices) drives a CLAP plugin's parameters as it drives an LV2 plugin's
+properties, with their rules:
+
+- A SET is a CLAP parameter event at its frame (an LV2 control port gets one value per block). A RAMP is a value
+  every 32 frames of each block it runs in (a ramp starting within a block: from the next block on), a RELEASE
+  keeps the value.
+- Automated values print no #CTR> line; the host's own values (set, a preset or state) still do as above.
+- A state or preset stores what the plugin has: the automated value, as an LV2 property's. `base` does nothing for
+  a parameter the automation drives (as for a property).
+
+Not yet (see the plan's milestones): TPI_MOD as CLAP modulation, CLAP's state-context for presets, MPE, the
+plugin's own window (`ui`), SysEx, block lengths beyond the one the plugin was made for.
 
 ## Tests
 
@@ -49,6 +62,8 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
 - `test/test_clap_e2e.py build/jalv [PLUGIN.clap ...]`: Kars, OneTrick KEYS and OB-Xf (Arch: dpf-plugins-clap,
   ot-keys-clap, ob-xf-clap) load, show their ports, sound a note, stop after its release, quit with 0.
 - `test/test_clap_protocol.py build/jalv`: the protocol above with Kars.
+- `test/test_clap_automation.py build/jalv`: timed automation of Kars's volume on a held note (`at`, `ramp`,
+  `release`, no echoes, `automation stats`); levels compared as ratios, since Kars's note decays.
 - `cargo test` in `rust/`: the C interface, presets and states on disk, and real plugins played on an audio thread
   (`rust/tests/play.rs`; `CLAPJACK_TEST_PLUGINS` to name others).
 

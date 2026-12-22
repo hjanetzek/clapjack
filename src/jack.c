@@ -309,6 +309,32 @@ post_process_output_port(JalvProcess* const     proc,
   }
 }
 
+/// Timed automation: run the records due in this cycle (process thread)
+REALTIME static AutomationEvents
+run_automation(JalvBackend* const backend, JalvProcess* const proc, const jack_nframes_t nframes)
+{
+  AutomationEvents aut = {NULL, 0U};
+  if (__atomic_load_n(&proc->automation, __ATOMIC_ACQUIRE)) {
+    jack_client_t* const client  = backend->client;
+    jack_nframes_t       f0      = 0;
+    jack_time_t          t0_jack = 0;
+    jack_time_t          t1_jack = 0;
+    float                period  = 0.0f;
+    // MONOTONIC - JACK clock, read together: JACK's clock is MONOTONIC_RAW with jackd2
+    const int64_t     mono_now = jalv_monotonic_us();
+    const jack_time_t jack_now = jack_get_time();
+    if (jack_get_cycle_times(client, &f0, &t0_jack, &t1_jack, &period)) {
+      // No cycle times (old JACK): the cycle start from the frames since it
+      f0      = jack_last_frame_time(client);
+      t0_jack = jack_now - (jack_time_t)((double)jack_frames_since_cycle_start(client) *
+                                         1e6 / backend->settings->sample_rate);
+    }
+    jalv_automation_run(proc, f0, tpi_jack_to_mono(t0_jack, mono_now, jack_now), nframes);
+    aut.events = jalv_automation_events(proc, &aut.n);
+  }
+  return aut;
+}
+
 /// clapjack: the transport as a CLAP plugin gets it, at the cycle's start
 static ClapjackTransport
 clap_transport(const TransportData* const data, const float rate, const float bpm)
@@ -371,13 +397,34 @@ process_clap(JalvBackend* const         backend,
     }
   }
 
+  // Timed automation: its parameter values at their frames, merged with the MIDI by frame
+  const AutomationEvents aut = run_automation(backend, proc, nframes);
+  for (uint32_t i = 0U; i < aut.n && n < JALV_CLAP_MAX_EVENTS; ++i) {
+    const JalvAutomationEvent* const a = &aut.events[i];
+    if (a->control >= clap->n_params) {
+      continue;
+    }
+    ClapjackEvent e = {0};
+    e.frame         = a->frame < nframes ? a->frame : nframes - 1U;
+    e.kind          = CLAPJACK_PARAM_VALUE;
+    e.id            = clap->param_id[a->control];
+    e.value         = (double)a->value;
+    uint32_t j      = n++;
+    for (; j > 0U && clap->events[j - 1U].frame > e.frame; --j) {
+      clap->events[j] = clap->events[j - 1U];
+    }
+    clap->events[j] = e;
+  }
+
   const ClapjackTransport t =
     clap_transport(xport, backend->settings->sample_rate, proc->transport.bpm);
 
   // Run it, unless bypassed (then its outputs are the inputs, crossfaded)
   const int bypass = __atomic_load_n(&proc->bypass, __ATOMIC_ACQUIRE);
   bool      ran    = false;
-  if (bypass != JALV_BYPASS_ON) {
+  if (bypass == JALV_BYPASS_ON) {
+    jalv_automation_bypassed(proc); // its values are lost: again afterwards
+  } else {
     ran = clapjack_process(clap->plugin,
                            clap->inputs,
                            clap->n_inputs,
@@ -575,25 +622,7 @@ process_cb(const jack_nframes_t nframes, void* const data)
 
   // Timed automation: the records due in this cycle (control port values, and the
   // properties' patch:Set events merged into the control input)
-  AutomationEvents aut = {NULL, 0U};
-  if (__atomic_load_n(&proc->automation, __ATOMIC_ACQUIRE)) {
-    jack_client_t* const client  = backend->client;
-    jack_nframes_t       f0      = 0;
-    jack_time_t          t0_jack = 0;
-    jack_time_t          t1_jack = 0;
-    float                period  = 0.0f;
-    // MONOTONIC - JACK clock, read together: JACK's clock is MONOTONIC_RAW with jackd2
-    const int64_t     mono_now = jalv_monotonic_us();
-    const jack_time_t jack_now = jack_get_time();
-    if (jack_get_cycle_times(client, &f0, &t0_jack, &t1_jack, &period)) {
-      // No cycle times (old JACK): the cycle start from the frames since it
-      f0      = jack_last_frame_time(client);
-      t0_jack = jack_now - (jack_time_t)((double)jack_frames_since_cycle_start(client) *
-                                         1e6 / backend->settings->sample_rate);
-    }
-    jalv_automation_run(proc, f0, tpi_jack_to_mono(t0_jack, mono_now, jack_now), nframes);
-    aut.events = jalv_automation_events(proc, &aut.n);
-  }
+  const AutomationEvents aut = run_automation(backend, proc, nframes);
 
   // Prepare ports
   for (uint32_t p = 0; p < proc->num_ports; ++p) {

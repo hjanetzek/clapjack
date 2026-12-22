@@ -237,10 +237,12 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
   zix_ring_mlock(proc->plugin_to_ui);
 
   // Its parameters as controls, in the plugin's order (the protocol's control index)
-  clap->world = lilv_world_new();
+  clap->world    = lilv_world_new();
+  clap->param_id = (uint32_t*)calloc(clapjack_param_count(plugin) + 1U, sizeof(uint32_t));
   for (uint32_t i = 0U; i < clapjack_param_count(plugin); ++i) {
     ClapjackParam param;
     if (clapjack_param_info(plugin, i, &param)) {
+      clap->param_id[clap->n_params++] = param.id;
       add_control(&jalv->controls,
                   new_clap_control((LilvWorld*)clap->world,
                                    &jalv->forge,
@@ -276,6 +278,7 @@ jalv_close_clap(Jalv* const jalv)
   jalv->controls.controls   = NULL;
   jalv->controls.n_controls = 0U;
   lilv_world_free((LilvWorld*)clap->world);
+  free(clap->param_id);
   free(clap->input_port);
   free(clap->output_port);
   free(clap->inputs);

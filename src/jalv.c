@@ -369,6 +369,7 @@ jalv_set_control(Jalv* const       jalv,
 
   if (control->type == CLAP_PARAM) { // clapjack
     jalv_clap_set(jalv, control, any_value_number(&control->value, &jalv->forge));
+    jalv_automation_host_value(jalv, control); // a ramp starts from it
     return st;
   }
 

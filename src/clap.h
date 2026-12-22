@@ -35,6 +35,8 @@ typedef struct {
   ClapjackEvent   events[JALV_CLAP_MAX_EVENTS];     ///< This cycle's input events
   ClapjackEvent   out_events[JALV_CLAP_MAX_EVENTS]; ///< This cycle's output events
   void*           world; ///< An empty LilvWorld: the parameter controls' symbol and label nodes
+  uint32_t*       param_id;  ///< The parameter id of each control (the automation's targets)
+  uint32_t        n_params;  ///< Controls
 } JalvClap;
 
 /// Whether the plugin argument names a CLAP plugin: PATH.clap, or PATH.clap#ID

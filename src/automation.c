@@ -33,6 +33,9 @@
 /// Most patch:Set events per cycle; more are applied in the next cycle
 #define MAX_EVENTS 256U
 
+/// clapjack: a CLAP parameter's ramp is a value every this many frames (its events are timed)
+#define DENSE_FRAMES 32U
+
 /// Most records read per cycle (bounds the time spent in the process thread)
 #define MAX_RECORDS_PER_CYCLE 4096U
 
@@ -58,6 +61,8 @@ typedef struct {
   // process thread doesn't see the controls)
   bool     valid;     ///< A writable control port or numeric property
   bool     is_prop;   ///< A property (patch:Set), else a control port
+  bool     dense;     ///< clapjack: a CLAP parameter (a property here): ramps sampled every
+                      ///< DENSE_FRAMES frames of a block, not once at its start
   uint32_t port;      ///< The port index (a control port)
   LV2_URID property;  ///< The property (a property)
   float    plugin;    ///< Properties: the value last reported by the plugin (main thread;
@@ -158,7 +163,8 @@ automation_new(Jalv* const       jalv,
       t->valid = port->type == TYPE_CONTROL && port->flow == FLOW_INPUT;
     } else {
       t->is_prop  = true;
-      t->property = control->id.property;
+      t->property = control->id.property; // a CLAP parameter's id (the same union)
+      t->dense    = control->type == CLAP_PARAM;
       t->valid    = control->is_writable && control->value_type != jalv->forge.Path &&
                  control->value_type != jalv->forge.String &&
                  control->value_type != jalv->forge.URID &&
@@ -505,6 +511,24 @@ sample_segments(JalvAutomation* const aut, const uint32_t nframes)
     }
     if (!t->is_prop) {
       write_port(aut, t, segment_value(t, aut->abs_f0));
+    } else if (t->dense && t->a1 > t->a0) {
+      // A CLAP parameter's ramp: its value every DENSE_FRAMES frames of the block, from its
+      // start to its end (then it holds)
+      for (uint32_t x = 0U; x < nframes; x += DENSE_FRAMES) {
+        const int64_t at = aut->abs_f0 + x;
+        if (at <= t->a0) {
+          continue;
+        }
+        const float v = segment_value(t, at);
+        if (!t->sent_valid || v != t->sent) {
+          add_event(aut, x, i, v);
+          t->sent       = v;
+          t->sent_valid = true;
+        }
+        if (at >= t->a1) {
+          break;
+        }
+      }
     } else if ((t->a1 > t->a0 && aut->abs_f0 > t->a0) ||
                (!t->sent_valid && aut->abs_f0 >= t->a0)) {
       // A ramp's value, or a held value the plugin didn't get (bypassed)
@@ -688,7 +712,8 @@ jalv_automation_host_value(const Jalv* const jalv, const Control* const control)
 {
   const JalvAutomation* const aut  = get_automation(jalv);
   const uint32_t              type = control->value.type;
-  if (!aut || control->type != PROPERTY || !type || type == jalv->forge.String ||
+  if (!aut || (control->type != PROPERTY && control->type != CLAP_PARAM) || !type ||
+      type == jalv->forge.String ||
       type == jalv->forge.Path || type == jalv->forge.URI) {
     return;
   }

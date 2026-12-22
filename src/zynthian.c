@@ -129,7 +129,8 @@ zyn_control_changed(const Jalv* const jalv, const Control* const control)
     return; // Output ports only with -p
   }
 
-  if (control->type == PROPERTY && !is_string_type(jalv, control->value.type)) {
+  if ((control->type == PROPERTY || control->type == CLAP_PARAM) &&
+      !is_string_type(jalv, control->value.type)) {
     // Where a ramp of an automated property starts from
     jalv_automation_plugin_value(
       jalv, (uint32_t)index, (float)any_value_number(&control->value, &jalv->forge));
