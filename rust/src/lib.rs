@@ -582,6 +582,12 @@ pub unsafe extern "C" fn clapjack_save_preset(
     }
 }
 
+/// A clap-preset: URI with its spaces as %20 (Oscairn's encoding keeps them; its decoding reads %20 back). zynthian
+/// reads a `#PRS> URI (NAME)` line's URI up to its first space, as an LV2 URI never has one.
+pub fn uri_without_spaces(uri: &str) -> String {
+    uri.replace(' ', "%20")
+}
+
 /// # Safety
 /// A live plugin or NULL, `bases` NUL-terminated or NULL; main thread.
 #[no_mangle]
@@ -590,7 +596,7 @@ pub unsafe extern "C" fn clapjack_preset_count(plugin: *mut ClapjackPluginImpl, 
         // SAFETY: the caller's.
         let (Some(p), bases) = (unsafe { plugin.as_ref() }, unsafe { arg(bases) }) else { return 0 };
         let Ok(mut cached) = p.plugin_presets.lock() else { return 0 };
-        let theirs = cached.get_or_insert_with(|| p.instance.presets()).clone();
+        let theirs = cached.get_or_insert_with(|| p.instance.presets().into_iter().map(|(uri, name)| (uri_without_spaces(&uri), name)).collect()).clone();
         let dirs: Vec<PathBuf> = bases.split(':').filter(|b| !b.is_empty()).map(PathBuf::from).collect();
         let ours = presets::scan(&dirs, &p.id.to_string_lossy());
         let c = |s: String| CString::new(s.replace('\0', "")).unwrap_or_default();
@@ -662,6 +668,11 @@ pub unsafe extern "C" fn clapjack_pop_param(plugin: *mut ClapjackPluginImpl, id:
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
+    #[test]
+    fn preset_uris_have_no_spaces() {
+        assert_eq!(super::uri_without_spaces("clap-preset:0:/a b/c d.fxp#"), "clap-preset:0:/a%20b/c%20d.fxp#");
+    }
+
     use super::*;
 
     #[test]

@@ -106,12 +106,37 @@ pub fn preset_dir(base: &Path, plugin_name: &str, label: &str) -> PathBuf {
 /// A host-side preset's URI.
 pub fn preset_uri(dir: &Path) -> String {
     let abs = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    format!("file://{}/", abs.display())
+    // Percent-encoded as lilv's file URIs are: no space (zynthian reads a #PRS> line's URI up to the first one), no
+    // byte outside URIs' unreserved characters and the path's slashes
+    let mut uri = String::from("file://");
+    for &b in abs.as_os_str().as_encoded_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/') {
+            uri.push(b as char);
+        } else {
+            uri.push_str(&format!("%{b:02X}"));
+        }
+    }
+    uri.push('/');
+    uri
 }
 
-/// The directory of a `file://` URI, or None for another kind.
+/// The directory of a `file://` URI (percent-decoded), or None for another kind or a broken escape.
 pub fn uri_dir(uri: &str) -> Option<PathBuf> {
-    uri.strip_prefix("file://").map(|p| PathBuf::from(p.trim_end_matches('/')))
+    let path = uri.strip_prefix("file://")?.trim_end_matches('/').as_bytes();
+    let mut out = Vec::with_capacity(path.len());
+    let mut i = 0;
+    while i < path.len() {
+        if path[i] == b'%' {
+            let hex = std::str::from_utf8(path.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(path[i]);
+            i += 1;
+        }
+    }
+    use std::os::unix::ffi::OsStringExt;
+    Some(PathBuf::from(std::ffi::OsString::from_vec(out)))
 }
 
 /// The host-side presets of the plugin `plugin_id` under each of `bases` (`*.presets.clap/*/preset.txt`), as
@@ -161,6 +186,17 @@ mod tests {
             fs::write(p.join("state.clap"), state).unwrap();
             Ok(())
         }
+    }
+
+    #[test]
+    fn preset_uris_are_percent_encoded() {
+        let dir = Path::new("/no such/Grün#1%");
+        let uri = preset_uri(dir);
+        assert_eq!(uri, "file:///no%20such/Gr%C3%BCn%231%25/");
+        assert_eq!(uri_dir(&uri).as_deref(), Some(dir));
+        assert_eq!(uri_dir("file:///plain/dir/").as_deref(), Some(Path::new("/plain/dir")));
+        assert_eq!(uri_dir("file:///broken%2"), None);
+        assert_eq!(uri_dir("clap-preset:0:x#"), None);
     }
 
     #[test]
