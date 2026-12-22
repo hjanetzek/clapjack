@@ -58,9 +58,20 @@ Everything in ZYNTHIAN.md holds unless said here.
   `#PRS> file://DIR/ (LABEL)`. CLAP has no standard for a plugin to write presets, so these are clapjack's own,
   as a DAW's preset files wrap a plugin's state.
 - **`presets`** lists the plugin's own presets (CLAP preset discovery, `clap-preset:` URIs), then the host-side
-  presets of this plugin under PWD and each directory of `CLAPJACK_PRESET_PATH` (`:`-separated).
+  presets of this plugin under PWD and each directory of `CLAPJACK_PRESET_PATH` (`:`-separated). Both kinds of
+  URI are percent-encoded, without spaces (zynthian reads a `#PRS>` line's URI up to its first space): a factory
+  preset in `/usr/share/Surge Synth Team/…` is `clap-preset:0:/usr/share/Surge%20Synth%20Team/…`.
 - **`preset URI`** loads either kind; `presetd` and `presetn` do the same (a CLAP preset or state sets what it
   holds). A failure is `error: unknown preset <URI>: REASON` on stderr.
+
+## Plugins
+
+Checked (M5, 2026-12-22): the golden test with Arch's OB-Xf, OneTrick KEYS and CHONK, SpectMorph and Surge XT and
+Oscairn's Basic Synth and Delay; the other tests with Kars, OneTrick KEYS, OB-Xf and free-audio's examples. Known:
+- **SpectMorph 0.6.1** returns its plugin factory for any factory id. Oscairn's host took it for a preset discovery
+  factory and crashed at the first `presets`; it doesn't any more (`patches/0003`), and SpectMorph lists no presets.
+- **Oscairn's own plugins** (Basic Synth) list their factory presets but apply them through Oscairn's sound contexts
+  extension, not CLAP's preset-load: `preset` answers `error: unknown preset <…>: Plugin cannot load presets`.
 
 ## Timed automation
 
@@ -92,6 +103,8 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build
   from a current Arch desktop) rsynced in. The script stops the kiosk session and starts jack2's dummy backend
   (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
+- `test/test_protocol_golden.py --jalv build/jalv`: also the CLAP plugins above (`clap-*` cases; Oscairn's with
+  `OSCAIRN_PLUGINS=BUILD/plugins`), the LV2 cases' commands on parameters, presets and states.
 - `test/test_clap_mpe.py build/jalv PATH/clap-plugins.clap`: free-audio's Synth (CLAP notes alone) plays a channel's
   bend, an MPE member's bend (48 semitones' range) and a master's bend sent before the note at the right pitch, and
   still sounds after 400 notes in under a second (NOTE_END frees the ids). `cargo test` covers the rules one by one.

@@ -16,6 +16,10 @@ zynthian's zynthian_engine_jalv relies on.
 
 Plugins that aren't installed are skipped (eg-*: the lv2 package's examples;
 MiMi-d: mimid-lv2). Needs a JACK server.
+
+clapjack's CLAP plugins (clap-*, PATH#ID) go through the same commands: Arch's
+ob-xf-clap, ot-keys-clap, ot-chonk-clap, spectmorph-clap and surge-xt-clap, and
+Oscairn's Basic Synth and Delay from $OSCAIRN_PLUGINS (a build's plugins/).
 """
 
 import argparse
@@ -74,6 +78,36 @@ CASES = [
      {"merge": True, "env": {"PWD": BAD_DIR}}),
 ]
 
+# CLAP plugins (clapjack): the commands an LV2 plugin gets above, on parameters, presets and states
+CLAP = "/usr/lib/clap"
+OSCAIRN = "$OSCAIRN_PLUGINS"
+
+
+def clap_case(name, plugin, commands, *opts):
+    state = f"/tmp/jalv-golden-{name}-state"
+    return (name, plugin, [], ["controls", "monitors", "presets", *commands, "set nosuch 1", "bogus",
+                               f"save state {state}", f"load state {state}", "sleep", "bypass 1", "bypass 0",
+                               f"load state {BAD_DIR}"], *opts)
+
+
+CASES += [
+    clap_case("clap-oscairn-basic-synth", f"{OSCAIRN}/oscairn-basic-synth.clap#org.oscairn.basic-synth",
+              ["set 0 0.25", "1=0.5", "controls", "preset clap-preset:1:#bright", "sleep", "controls"]),
+    clap_case("clap-oscairn-delay", f"{OSCAIRN}/oscairn-delay.clap#org.oscairn.delay", ["set 0 0.25", "controls"]),
+    # Factory presets in paths with spaces: %20 in the URI (zynthian reads it up to the first space)
+    clap_case("clap-ob-xf", f"{CLAP}/OB-Xf.clap#org.surge-synth-team.OB-Xf",
+              ["set 0 0.25", "preset clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/"
+               "Aboard%20The%20Arp%20Train.fxp#", "sleep", "sleep", "controls"]),
+    clap_case("clap-ot-keys", f"{CLAP}/OneTrick KEYS.clap#com.punklabs.onetrick.keys", ["set 0 0.25", "controls"]),
+    clap_case("clap-ot-chonk", f"{CLAP}/OneTrick CHONK.clap#com.punklabs.onetrick.chonk", ["set 0 0.25", "controls"]),
+    # Its get_factory gives its plugin factory for every id: no preset discovery (patches/0003), no crash
+    clap_case("clap-spectmorph", f"{CLAP}/SpectMorph.clap#org.spectmorph.clap.SpectMorph", ["set 0 0.25", "controls"]),
+    clap_case("clap-surge-xt", f"{CLAP}/Surge XT.clap#org.surge-synth-team.surge-xt",
+              # (a load of Surge's took longer than two settles once, under the other tests' load)
+              ["set 0 0.25", "preset clap-preset:0:/usr/share/surge-xt/patches_factory/Basses/Bass%201.fxp#", "sleep",
+               "sleep", "controls"]),
+]
+
 # stderr lines that belong to the output (errors), the rest is jalv's log
 ERROR_PREFIXES = ("error:",)
 # with stderr merged: the protocol's lines and the prompt (the rest is the log)
@@ -81,6 +115,9 @@ PROTOCOL_PREFIXES = ("#", "> ", "bypass=")
 
 
 def plugin_installed(uri):
+    if "#" in uri:  # a CLAP plugin: its file
+        path = os.path.expandvars(uri.split("#")[0])
+        return "$" not in path and os.path.exists(path)
     try:
         import lilv
     except ImportError:
@@ -93,7 +130,7 @@ def plugin_installed(uri):
 def run_case(jalv, uri, args, commands, settle, opts):
     # opts: "merge": stderr into stdout's pipe (zynthian's view), "env": more environment
     merge = opts.get("merge", False)
-    proc = subprocess.Popen([jalv, *args, "-n", "golden", uri], stdin=subprocess.PIPE,
+    proc = subprocess.Popen([jalv, *args, "-n", "golden", os.path.expandvars(uri)], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT if merge else subprocess.PIPE, text=True,
                             bufsize=1, env={**os.environ, **opts.get("env", {})})

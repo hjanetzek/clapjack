@@ -1,0 +1,30 @@
+#CTR> 0#1=0.750000
+#CTR> 1#2=0.450000
+#CTR> 2#3=0.300000
+> 
+=== controls
+#CTR> 0#1=0.750000
+#CTR> 1#2=0.450000
+#CTR> 2#3=0.300000
+bypass=0
+=== monitors
+=== presets
+=== set 0 0.25
+=== controls
+#CTR> 0#1=0.250000
+#CTR> 1#2=0.450000
+#CTR> 2#3=0.300000
+bypass=0
+=== set nosuch 1
+error: unknown control `nosuch'
+=== bogus
+error: invalid command
+=== save state /tmp/jalv-golden-clap-oscairn-delay-state
+#STA> saved /tmp/jalv-golden-clap-oscairn-delay-state
+=== load state /tmp/jalv-golden-clap-oscairn-delay-state
+#STA> loaded /tmp/jalv-golden-clap-oscairn-delay-state
+=== bypass 1
+=== bypass 0
+=== load state /proc/jalv-golden-nosuch
+#STA> error load state: filesystem error: cannot make canonical path: No such file or directory [/proc/jalv-golden-nosuch]
+=== exit 0

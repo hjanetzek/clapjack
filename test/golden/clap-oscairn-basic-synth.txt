@@ -1,0 +1,87 @@
+#CTR> 0#1=1.000000
+#CTR> 1#2=1.000000
+#CTR> 2#3=0.500000
+#CTR> 3#4=0.000000
+#CTR> 4#5=7.000000
+#CTR> 5#6=0.000000
+#CTR> 6#7=0.000000
+#CTR> 7#8=0.000000
+#CTR> 8#9=2.000000
+#CTR> 9#10=0.000000
+#CTR> 10#11=0.002000
+#CTR> 11#12=0.250000
+#CTR> 12#13=0.350000
+#CTR> 13#14=0.120000
+> 
+=== controls
+#CTR> 0#1=1.000000
+#CTR> 1#2=1.000000
+#CTR> 2#3=0.500000
+#CTR> 3#4=0.000000
+#CTR> 4#5=7.000000
+#CTR> 5#6=0.000000
+#CTR> 6#7=0.000000
+#CTR> 7#8=0.000000
+#CTR> 8#9=2.000000
+#CTR> 9#10=0.000000
+#CTR> 10#11=0.002000
+#CTR> 11#12=0.250000
+#CTR> 12#13=0.350000
+#CTR> 13#14=0.120000
+bypass=0
+=== monitors
+=== presets
+#PRS> clap-preset:1:#warm (Warm)
+#PRS> clap-preset:1:#bright (Bright)
+#PRS> clap-preset:1:#pressure-swell (Pressure swell)
+#PRS> clap-preset:1:#detuned-saws (Detuned saws)
+#PRS> clap-preset:1:#square-vibrato (Square vibrato)
+=== set 0 0.25
+=== 1=0.5
+=== controls
+#CTR> 0#1=0.500000
+#CTR> 1#2=1.000000
+#CTR> 2#3=0.500000
+#CTR> 3#4=0.000000
+#CTR> 4#5=7.000000
+#CTR> 5#6=0.000000
+#CTR> 6#7=0.000000
+#CTR> 7#8=0.000000
+#CTR> 8#9=2.000000
+#CTR> 9#10=0.000000
+#CTR> 10#11=0.002000
+#CTR> 11#12=0.250000
+#CTR> 12#13=0.350000
+#CTR> 13#14=0.120000
+bypass=0
+=== preset clap-preset:1:#bright
+error: unknown preset <clap-preset:1:#bright>: Plugin cannot load presets
+=== controls
+#CTR> 0#1=0.500000
+#CTR> 1#2=1.000000
+#CTR> 2#3=0.500000
+#CTR> 3#4=0.000000
+#CTR> 4#5=7.000000
+#CTR> 5#6=0.000000
+#CTR> 6#7=0.000000
+#CTR> 7#8=0.000000
+#CTR> 8#9=2.000000
+#CTR> 9#10=0.000000
+#CTR> 10#11=0.002000
+#CTR> 11#12=0.250000
+#CTR> 12#13=0.350000
+#CTR> 13#14=0.120000
+bypass=0
+=== set nosuch 1
+error: unknown control `nosuch'
+=== bogus
+error: invalid command
+=== save state /tmp/jalv-golden-clap-oscairn-basic-synth-state
+#STA> saved /tmp/jalv-golden-clap-oscairn-basic-synth-state
+=== load state /tmp/jalv-golden-clap-oscairn-basic-synth-state
+#STA> loaded /tmp/jalv-golden-clap-oscairn-basic-synth-state
+=== bypass 1
+=== bypass 0
+=== load state /proc/jalv-golden-nosuch
+#STA> error load state: filesystem error: cannot make canonical path: No such file or directory [/proc/jalv-golden-nosuch]
+=== exit 0

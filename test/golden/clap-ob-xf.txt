@@ -1,0 +1,1091 @@
+src/debug/ob-xf/ob-xf/src/ObxfProcessor.cpp:44 [general] OB-Xf startup, version 1.1.0.dbce2e0
+#CTR> 0#2618392=0.500000
+#CTR> 1#76481830=0.000000
+#CTR> 2#95442972=0.000000
+#CTR> 3#95442973=1.000000
+#CTR> 4#95442974=0.000000
+#CTR> 5#95442975=1.000000
+#CTR> 6#95442976=0.000000
+#CTR> 7#95442977=1.000000
+#CTR> 8#95442978=0.000000
+#CTR> 9#95442979=1.000000
+#CTR> 10#144219380=0.041667
+#CTR> 11#221111070=0.406440
+#CTR> 12#316504537=0.300000
+#CTR> 13#316653554=0.000000
+#CTR> 14#347715454=0.100000
+#CTR> 15#394581244=0.000000
+#CTR> 16#394581245=0.500000
+#CTR> 17#394581246=0.500000
+#CTR> 18#416053387=0.500000
+#CTR> 19#423210395=0.000000
+#CTR> 20#423210396=0.500000
+#CTR> 21#423210397=0.500000
+#CTR> 22#437290968=0.000000
+#CTR> 23#440195419=0.000000
+#CTR> 24#440371634=0.750020
+#CTR> 25#448982327=0.000000
+#CTR> 26#483664842=1.000000
+#CTR> 27#483694633=1.000000
+#CTR> 28#484720154=0.000000
+#CTR> 29#585361871=1.000000
+#CTR> 30#623735408=0.000000
+#CTR> 31#772938620=0.000000
+#CTR> 32#853885422=0.000000
+#CTR> 33#925838481=0.828000
+#CTR> 34#948215086=0.500000
+#CTR> 35#976844237=0.500000
+#CTR> 36#1011920517=0.806170
+#CTR> 37#1084855828=0.000000
+#CTR> 38#1084855829=0.000000
+#CTR> 39#1092711568=1.000000
+#CTR> 40#1123079773=0.000000
+#CTR> 41#1147687487=0.000000
+#CTR> 42#1155367099=0.041667
+#CTR> 43#1226642157=0.700000
+#CTR> 44#1233236189=0.014680
+#CTR> 45#1341569042=0.838840
+#CTR> 46#1344200992=0.000000
+#CTR> 47#1344265474=0.000000
+#CTR> 48#1346699284=0.000000
+#CTR> 49#1360159250=0.000000
+#CTR> 50#1443935696=0.000000
+#CTR> 51#1443936657=0.000000
+#CTR> 52#1456792171=0.000000
+#CTR> 53#1573592378=1.000000
+#CTR> 54#1640980049=0.000000
+#CTR> 55#1762342029=1.000000
+#CTR> 56#1837230465=0.000000
+#CTR> 57#1840741797=0.233290
+#CTR> 58#2138507852=0.000000
+#CTR> 59#2149140505=0.000000
+#CTR> 60#2191500983=0.000000
+#CTR> 61#2220130134=0.000000
+#CTR> 62#2225790570=0.000000
+#CTR> 63#2242865091=0.000000
+#CTR> 64#2242866052=0.000000
+#CTR> 65#2247869718=0.225806
+#CTR> 66#2263743217=0.100000
+#CTR> 67#2280490429=0.000000
+#CTR> 68#2289136321=0.000000
+#CTR> 69#2301671876=1.000000
+#CTR> 70#2303175864=0.000000
+#CTR> 71#2320583702=0.000000
+#CTR> 72#2345654010=0.000000
+#CTR> 73#2349212853=0.000000
+#CTR> 74#2425411943=0.000000
+#CTR> 75#2491233627=0.510000
+#CTR> 76#2537955799=0.000000
+#CTR> 77#2538307266=1.000000
+#CTR> 78#2567951162=0.150000
+#CTR> 79#2655561957=0.000000
+#CTR> 80#2694050350=0.000000
+#CTR> 81#2859660369=0.000000
+#CTR> 82#2881807187=0.035160
+#CTR> 83#2881807188=0.000000
+#CTR> 84#2911583149=0.000000
+#CTR> 85#2913491466=0.500000
+#CTR> 86#3015448291=0.225806
+#CTR> 87#3049945585=0.000000
+#CTR> 88#3056932633=0.000000
+#CTR> 89#3137518832=1.000000
+#CTR> 90#3273831992=0.000000
+#CTR> 91#3339867273=0.000000
+#CTR> 92#3543309471=1.000000
+#CTR> 93#3589525462=0.000000
+#CTR> 94#3614810044=0.500000
+#CTR> 95#3615733565=0.500000
+#CTR> 96#3649043350=1.000000
+#CTR> 97#3773177150=0.000000
+#CTR> 98#3931448529=0.000000
+#CTR> 99#3931449490=0.000000
+#CTR> 100#4063986860=0.000000
+#CTR> 101#4128492882=0.000000
+#CTR> 102#4165141260=0.000000
+#CTR> 103#4184155934=0.000000
+> 
+=== controls
+#CTR> 0#2618392=0.500000
+#CTR> 1#76481830=0.000000
+#CTR> 2#95442972=0.000000
+#CTR> 3#95442973=1.000000
+#CTR> 4#95442974=0.000000
+#CTR> 5#95442975=1.000000
+#CTR> 6#95442976=0.000000
+#CTR> 7#95442977=1.000000
+#CTR> 8#95442978=0.000000
+#CTR> 9#95442979=1.000000
+#CTR> 10#144219380=0.041667
+#CTR> 11#221111070=0.406440
+#CTR> 12#316504537=0.300000
+#CTR> 13#316653554=0.000000
+#CTR> 14#347715454=0.100000
+#CTR> 15#394581244=0.000000
+#CTR> 16#394581245=0.500000
+#CTR> 17#394581246=0.500000
+#CTR> 18#416053387=0.500000
+#CTR> 19#423210395=0.000000
+#CTR> 20#423210396=0.500000
+#CTR> 21#423210397=0.500000
+#CTR> 22#437290968=0.000000
+#CTR> 23#440195419=0.000000
+#CTR> 24#440371634=0.750020
+#CTR> 25#448982327=0.000000
+#CTR> 26#483664842=1.000000
+#CTR> 27#483694633=1.000000
+#CTR> 28#484720154=0.000000
+#CTR> 29#585361871=1.000000
+#CTR> 30#623735408=0.000000
+#CTR> 31#772938620=0.000000
+#CTR> 32#853885422=0.000000
+#CTR> 33#925838481=0.828000
+#CTR> 34#948215086=0.500000
+#CTR> 35#976844237=0.500000
+#CTR> 36#1011920517=0.806170
+#CTR> 37#1084855828=0.000000
+#CTR> 38#1084855829=0.000000
+#CTR> 39#1092711568=1.000000
+#CTR> 40#1123079773=0.000000
+#CTR> 41#1147687487=0.000000
+#CTR> 42#1155367099=0.041667
+#CTR> 43#1226642157=0.700000
+#CTR> 44#1233236189=0.014680
+#CTR> 45#1341569042=0.838840
+#CTR> 46#1344200992=0.000000
+#CTR> 47#1344265474=0.000000
+#CTR> 48#1346699284=0.000000
+#CTR> 49#1360159250=0.000000
+#CTR> 50#1443935696=0.000000
+#CTR> 51#1443936657=0.000000
+#CTR> 52#1456792171=0.000000
+#CTR> 53#1573592378=1.000000
+#CTR> 54#1640980049=0.000000
+#CTR> 55#1762342029=1.000000
+#CTR> 56#1837230465=0.000000
+#CTR> 57#1840741797=0.233290
+#CTR> 58#2138507852=0.000000
+#CTR> 59#2149140505=0.000000
+#CTR> 60#2191500983=0.000000
+#CTR> 61#2220130134=0.000000
+#CTR> 62#2225790570=0.000000
+#CTR> 63#2242865091=0.000000
+#CTR> 64#2242866052=0.000000
+#CTR> 65#2247869718=0.225806
+#CTR> 66#2263743217=0.100000
+#CTR> 67#2280490429=0.000000
+#CTR> 68#2289136321=0.000000
+#CTR> 69#2301671876=1.000000
+#CTR> 70#2303175864=0.000000
+#CTR> 71#2320583702=0.000000
+#CTR> 72#2345654010=0.000000
+#CTR> 73#2349212853=0.000000
+#CTR> 74#2425411943=0.000000
+#CTR> 75#2491233627=0.510000
+#CTR> 76#2537955799=0.000000
+#CTR> 77#2538307266=1.000000
+#CTR> 78#2567951162=0.150000
+#CTR> 79#2655561957=0.000000
+#CTR> 80#2694050350=0.000000
+#CTR> 81#2859660369=0.000000
+#CTR> 82#2881807187=0.035160
+#CTR> 83#2881807188=0.000000
+#CTR> 84#2911583149=0.000000
+#CTR> 85#2913491466=0.500000
+#CTR> 86#3015448291=0.225806
+#CTR> 87#3049945585=0.000000
+#CTR> 88#3056932633=0.000000
+#CTR> 89#3137518832=1.000000
+#CTR> 90#3273831992=0.000000
+#CTR> 91#3339867273=0.000000
+#CTR> 92#3543309471=1.000000
+#CTR> 93#3589525462=0.000000
+#CTR> 94#3614810044=0.500000
+#CTR> 95#3615733565=0.500000
+#CTR> 96#3649043350=1.000000
+#CTR> 97#3773177150=0.000000
+#CTR> 98#3931448529=0.000000
+#CTR> 99#3931449490=0.000000
+#CTR> 100#4063986860=0.000000
+#CTR> 101#4128492882=0.000000
+#CTR> 102#4165141260=0.000000
+#CTR> 103#4184155934=0.000000
+bypass=0
+=== monitors
+=== presets
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/Aboard%20The%20Arp%20Train.fxp# (Aboard The Arp Train)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/Bouncing%20Phaser.fxp# (Bouncing Phaser)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/Gated%20Unstable%20Plucks.fxp# (Gated Unstable Plucks)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/S&H%20Drone.fxp# (S&H Drone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/Vibrores.fxp# (Vibrores)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/'32%20Rez%20Bass.fxp# ('32 Rez Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/A%20Modern%20Day%20Warrior.fxp# (A Modern Day Warrior)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Acoustic%20Bass.fxp# (Acoustic Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Back%20To%20The%20Future.fxp# (Back To The Future)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Below.fxp# (Below)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Blastine.fxp# (Blastine)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Definitely%20Below.fxp# (Definitely Below)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Didger%20Saw.fxp# (Didger Saw)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Diver.fxp# (Diver)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Dubber%20Bass.fxp# (Dubber Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Electric%20Bass%201.fxp# (Electric Bass 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Electric%20Bass%202.fxp# (Electric Bass 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Electric%20Bass%203%20Muted.fxp# (Electric Bass 3 Muted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Electric%20Bass%203.fxp# (Electric Bass 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Expanded.fxp# (Expanded)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Faxi%20Slap.fxp# (Faxi Slap)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Fretless%20Bass.fxp# (Fretless Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Hit%20It.fxp# (Hit It)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Ignitor.fxp# (Ignitor)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Meltomedia.fxp# (Meltomedia)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Muffler.fxp# (Muffler)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Nadir.fxp# (Nadir)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Ninja%20Turtle.fxp# (Ninja Turtle)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Notchsense.fxp# (Notchsense)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/OBX%20Bass%201.fxp# (OBX Bass 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/OBX%20Bass%202.fxp# (OBX Bass 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Outer%20Bass.fxp# (Outer Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Picked%20Bass.fxp# (Picked Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Possible%20Funk.fxp# (Possible Funk)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Rapider.fxp# (Rapider)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Retrowaver.fxp# (Retrowaver)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Rolling%20Bass.fxp# (Rolling Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Running%20Bass.fxp# (Running Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Sawdust.fxp# (Sawdust)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Slap%20Bass.fxp# (Slap Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Slim%20Jim.fxp# (Slim Jim)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Stealth%20Bass.fxp# (Stealth Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Thick%20Unison.fxp# (Thick Unison)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Uni%20Frog.fxp# (Uni Frog)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Veberly%20Hills.fxp# (Veberly Hills)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Velux.fxp# (Velux)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Watery%20Filter.fxp# (Watery Filter)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Whoa%20Bace.fxp# (Whoa Bace)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Xmod%20Stack.fxp# (Xmod Stack)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Basses/Xmodec.fxp# (Xmodec)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Bells/Bells.fxp# (Bells)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Bells/Clicky%20Nostalgia.fxp# (Clicky Nostalgia)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Bells/Inharm%20Bella.fxp# (Inharm Bella)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Bells/Singing%20Noise.fxp# (Singing Noise)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Bells/Stabbed%20Hand%20Pan.fxp# (Stabbed Hand Pan)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Accented.fxp# (Accented)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Brass%20Section%20Chords.fxp# (Brass Section Chords)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Brass%20Stabs.fxp# (Brass Stabs)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Bright%20Mono%20Brass.fxp# (Bright Mono Brass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Bright%20Trombone.fxp# (Bright Trombone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Euphonium%20Ensemble.fxp# (Euphonium Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Euphonium.fxp# (Euphonium)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/French%20Horn%20Ensemble.fxp# (French Horn Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/French%20Horn.fxp# (French Horn)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Horn%20Section.fxp# (Horn Section)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/J106%20Brass.fxp# (J106 Brass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/J60%20Brass.fxp# (J60 Brass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/J60%20Sub%20PWM.fxp# (J60 Sub PWM)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Might%20As%20Well....fxp# (Might As Well...)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Obright%20Original.fxp# (Obright Original)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Obright%20Stereo.fxp# (Obright Stereo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/ProphOBe.fxp# (ProphOBe)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Prophet.fxp# (Prophet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Pursuit%20Bright.fxp# (Pursuit Bright)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Pursuit%20Mono.fxp# (Pursuit Mono)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Reed%20Horns.fxp# (Reed Horns)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Silky%20Polybrass.fxp# (Silky Polybrass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Triumpher.fxp# (Triumpher)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Trombone%20Ensemble.fxp# (Trombone Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Trombone.fxp# (Trombone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Truimpher.fxp# (Truimpher)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Trumpet%20Ensemble.fxp# (Trumpet Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Trumpet%20Muted.fxp# (Trumpet Muted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Trumpet%20Soft.fxp# (Trumpet Soft)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Trumpet.fxp# (Trumpet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Brass/Tuba.fxp# (Tuba)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Broken%20Shakers.fxp# (Broken Shakers)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Brush%20Snare%201.fxp# (Brush Snare 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Brush%20Snare%202.fxp# (Brush Snare 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Brush%20Snare%203.fxp# (Brush Snare 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Crash%20Cymbal.fxp# (Crash Cymbal)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Deep%20Kick.fxp# (Deep Kick)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Electric%20Tom.fxp# (Electric Tom)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Gran%20Cassa.fxp# (Gran Cassa)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Hand%20Cymbal.fxp# (Hand Cymbal)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Hi-Hat%20Closed.fxp# (Hi-Hat Closed)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Hi-Hat%20Open.fxp# (Hi-Hat Open)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%201.fxp# (Kick 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%202.fxp# (Kick 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%203.fxp# (Kick 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%204.fxp# (Kick 4)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%205.fxp# (Kick 5)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%20Harder.fxp# (Kick Harder)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%20Pitcher.fxp# (Kick Pitcher)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Kick%20Softer.fxp# (Kick Softer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Marching%20Snare.fxp# (Marching Snare)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Ride%20Cymbal%20Bell.fxp# (Ride Cymbal Bell)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Ride%20Cymbal.fxp# (Ride Cymbal)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Sim%20Kick.fxp# (Sim Kick)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Sim%20Snare.fxp# (Sim Snare)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Sim%20Tom.fxp# (Sim Tom)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Snare%201.fxp# (Snare 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Snare%202.fxp# (Snare 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Snare%203.fxp# (Snare 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Snare%204.fxp# (Snare 4)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Snare%205.fxp# (Snare 5)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Snare%20Roll.fxp# (Snare Roll)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Timpani.fxp# (Timpani)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Tom%201.fxp# (Tom 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Tom%202.fxp# (Tom 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Drums/Tom%203.fxp# (Tom 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/BP%20Stacker.fxp# (BP Stacker)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Bathtub%20Ducks.fxp# (Bathtub Ducks)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Borked%20Radio.fxp# (Borked Radio)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Bubbler.fxp# (Bubbler)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Downer%20Regular.fxp# (Downer Regular)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Downer%20Resonant.fxp# (Downer Resonant)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Downer%20Swoosh.fxp# (Downer Swoosh)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Electrons.fxp# (Electrons)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/FMer%20Runner.fxp# (FMer Runner)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Fast%20Forward.fxp# (Fast Forward)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Filter%20Tone%20Drone.fxp# (Filter Tone Drone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Flight%20Control.fxp# (Flight Control)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Frozen%20Radiation.fxp# (Frozen Radiation)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Glitch%20Heart.fxp# (Glitch Heart)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Grey%20Colony.fxp# (Grey Colony)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/I%20Broke%20It.fxp# (I Broke It)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Lab%20Clock.fxp# (Lab Clock)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Laser%20Gun.fxp# (Laser Gun)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Magnetic%20Storm.fxp# (Magnetic Storm)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Metal%20Cross.fxp# (Metal Cross)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Moaning%20Wind.fxp# (Moaning Wind)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Mosquito.fxp# (Mosquito)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Nine%20Ten%20Done.fxp# (Nine Ten Done)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/OBX%20Jet.fxp# (OBX Jet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Psy%20Pow%201.fxp# (Psy Pow 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Psy%20Pow%202.fxp# (Psy Pow 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Pulsing%20Alarm.fxp# (Pulsing Alarm)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Race%20Condition.fxp# (Race Condition)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Robo%20Whisp.fxp# (Robo Whisp)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Sharp%20Blast.fxp# (Sharp Blast)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Strong%20Gusts%20Of%20Wind.fxp# (Strong Gusts Of Wind)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Thunder%20Malfunction.fxp# (Thunder Malfunction)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Uplift%20Regular.fxp# (Uplift Regular)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Uplift%20Resonant.fxp# (Uplift Resonant)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Uplift%20Swoosh.fxp# (Uplift Swoosh)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Use%20Delay.fxp# (Use Delay)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Void%20Blizzard.fxp# (Void Blizzard)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/FX/Wide%20Winds.fxp# (Wide Winds)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/001%20Acoustic%20Grand%20Piano.fxp# (Acoustic Grand Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/002%20Bright%20Acoustic%20Piano.fxp# (Bright Acoustic Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/003%20Electric%20Grand%20Piano.fxp# (Electric Grand Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/004%20Honky%20Tonk.fxp# (Honky Tonk)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/005%20Electric%20Piano%201.fxp# (Electric Piano 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/006%20Electric%20Piano%202.fxp# (Electric Piano 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/007%20Harpsichord.fxp# (Harpsichord)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/008%20Clavinet.fxp# (Clavinet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/009%20Celesta.fxp# (Celesta)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/010%20Glockenspiel.fxp# (Glockenspiel)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/011%20Music%20Box.fxp# (Music Box)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/012%20Vibraphone.fxp# (Vibraphone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/013%20Marimba.fxp# (Marimba)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/014%20Xylophone.fxp# (Xylophone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/015%20Tubular%20Bells.fxp# (Tubular Bells)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/016%20Dulcimer.fxp# (Dulcimer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/017%20Drawbar%20Organ.fxp# (Drawbar Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/018%20Percussive%20Organ.fxp# (Percussive Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/019%20Rock%20Organ.fxp# (Rock Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/020%20Church%20Organ.fxp# (Church Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/021%20Reed%20Organ.fxp# (Reed Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/022%20Accordion.fxp# (Accordion)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/023%20Harmonica.fxp# (Harmonica)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/024%20Tango%20Accordion.fxp# (Tango Accordion)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/025%20Acoustic%20Guitar%20(Nylon).fxp# (Acoustic Guitar (Nylon))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/026%20Acoustic%20Guitar%20(Steel).fxp# (Acoustic Guitar (Steel))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/027%20Electric%20Guitar%20(Jazz).fxp# (Electric Guitar (Jazz))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/028%20Electric%20Guitar%20(Clean).fxp# (Electric Guitar (Clean))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/029%20Electric%20Guitar%20(Muted).fxp# (Electric Guitar (Muted))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/030%20Overdriven%20Guitar.fxp# (Overdriven Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/031%20Distortion%20Guitar.fxp# (Distortion Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/032%20Guitar%20Harmonics.fxp# (Guitar Harmonics)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/033%20Acoustic%20Bass.fxp# (Acoustic Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/034%20Electric%20Bass%20(Finger).fxp# (Electric Bass (Finger))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/035%20Electric%20Bass%20(Pick).fxp# (Electric Bass (Pick))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/036%20Fretless%20Bass.fxp# (Fretless Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/037%20Slap%20Bass%201.fxp# (Slap Bass 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/038%20Slap%20Bass%202.fxp# (Slap Bass 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/039%20Synth%20Bass%201.fxp# (Synth Bass 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/040%20Synth%20Bass%202.fxp# (Synth Bass 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/041%20Violin.fxp# (Violin)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/042%20Viola.fxp# (Viola)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/043%20Cello.fxp# (Cello)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/044%20Contrabass.fxp# (Contrabass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/045%20Tremolo%20Strings.fxp# (Tremolo Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/046%20Pizzicato%20Strings.fxp# (Pizzicato Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/047%20Orchestral%20Harp.fxp# (Orchestral Harp)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/048%20Timpani.fxp# (Timpani)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/049%20String%20Ensemble%201.fxp# (String Ensemble 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/050%20String%20Ensemble%202.fxp# (String Ensemble 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/051%20Synth%20Strings%201.fxp# (Synth Strings 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/052%20Synth%20Strings%202.fxp# (Synth Strings 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/053%20Choir%20Aahs.fxp# (Choir Aahs)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/054%20Choir%20Oohs.fxp# (Choir Oohs)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/055%20Synth%20Voice.fxp# (Synth Voice)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/056%20Orchestra%20Hit.fxp# (Orchestra Hit)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/057%20Trumpet.fxp# (Trumpet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/058%20Trombone.fxp# (Trombone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/059%20Tuba.fxp# (Tuba)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/060%20Muted%20Trumpet.fxp# (Muted Trumpet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/061%20French%20Horn.fxp# (French Horn)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/062%20Brass%20Section.fxp# (Brass Section)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/063%20Synth%20Brass%201.fxp# (Synth Brass 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/064%20Synth%20Brass%202.fxp# (Synth Brass 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/065%20Soprano%20Sax.fxp# (Soprano Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/066%20Alto%20Sax.fxp# (Alto Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/067%20Tenor%20Sax.fxp# (Tenor Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/068%20Baritone%20Sax.fxp# (Baritone Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/069%20Oboe.fxp# (Oboe)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/070%20English%20Horh.fxp# (English Horh)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/071%20Bassoon.fxp# (Bassoon)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/072%20Clarinet.fxp# (Clarinet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/073%20Piccolo.fxp# (Piccolo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/074%20Flute.fxp# (Flute)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/075%20Recorder.fxp# (Recorder)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/076%20Pan%20Flute.fxp# (Pan Flute)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/077%20Bottle%20Blow.fxp# (Bottle Blow)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/078%20Shakuhachi.fxp# (Shakuhachi)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/079%20Whistle.fxp# (Whistle)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/080%20Ocarina.fxp# (Ocarina)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/081%20Lead%201%20(Square).fxp# (Lead 1 (Square))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/082%20Lead%202%20(Sawtooth).fxp# (Lead 2 (Sawtooth))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/083%20Lead%203%20(Calliope).fxp# (Lead 3 (Calliope))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/084%20Lead%204%20(Chiff).fxp# (Lead 4 (Chiff))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/085%20Lead%205%20(Charang).fxp# (Lead 5 (Charang))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/086%20Lead%206%20(Voice).fxp# (Lead 6 (Voice))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/087%20Lead%207%20(Fifths).fxp# (Lead 7 (Fifths))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/088%20Lead%208%20(Bass%20&%20Lead).fxp# (Lead 8 (Bass & Lead))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/089%20Pad%201%20(New%20Age).fxp# (Pad 1 (New Age))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/090%20Pad%202%20(Warm).fxp# (Pad 2 (Warm))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/091%20Pad%203%20(Polysynth).fxp# (Pad 3 (Polysynth))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/092%20Pad%204%20(Choir).fxp# (Pad 4 (Choir))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/093%20Pad%205%20(Bowed).fxp# (Pad 5 (Bowed))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/094%20Pad%206%20(Metallic).fxp# (Pad 6 (Metallic))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/095%20Pad%207%20(Halo).fxp# (Pad 7 (Halo))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/096%20Pad%208%20(Sweep).fxp# (Pad 8 (Sweep))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/097%20FX%201%20(Rain).fxp# (FX 1 (Rain))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/098%20FX%202%20(Soundtrack).fxp# (FX 2 (Soundtrack))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/099%20FX%203%20(Crystal).fxp# (FX 3 (Crystal))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/100%20FX%204%20(Atmosphere).fxp# (FX 4 (Atmosphere))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/101%20FX%205%20(Brightness).fxp# (FX 5 (Brightness))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/102%20FX%206%20(Goblins).fxp# (FX 6 (Goblins))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/103%20FX%207%20(Echoes).fxp# (FX 7 (Echoes))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/104%20FX%208%20(Sci-Fi).fxp# (FX 8 (Sci-Fi))
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/105%20Sitar.fxp# (Sitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/106%20Banjo.fxp# (Banjo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/107%20Shamisen.fxp# (Shamisen)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/108%20Koto.fxp# (Koto)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/109%20Kalimba.fxp# (Kalimba)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/110%20Bagpipe.fxp# (Bagpipe)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/111%20Fiddle.fxp# (Fiddle)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/112%20Shanai.fxp# (Shanai)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/113%20Tinkle%20Bell.fxp# (Tinkle Bell)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/114%20Agogo.fxp# (Agogo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/115%20Steel%20Drums.fxp# (Steel Drums)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/116%20Woodblock.fxp# (Woodblock)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/117%20Taiko%20Drum.fxp# (Taiko Drum)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/118%20Melodic%20Tom.fxp# (Melodic Tom)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/119%20Synth%20Drum.fxp# (Synth Drum)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/120%20Reverse%20Cymbal.fxp# (Reverse Cymbal)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/121%20Guitar%20Fret%20Noise.fxp# (Guitar Fret Noise)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/122%20Breath%20Noise.fxp# (Breath Noise)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/123%20Seashore.fxp# (Seashore)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/124%20Bird%20Tweet.fxp# (Bird Tweet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/125%20Telephone%20Ring.fxp# (Telephone Ring)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/126%20Helicopter.fxp# (Helicopter)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/127%20Applause.fxp# (Applause)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/General%20MIDI/128%20Gunshot.fxp# (Gunshot)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Banjo.fxp# (Banjo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Clean%20Guitar%20Chorus.fxp# (Clean Guitar Chorus)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Clean%20Guitar%20Muted.fxp# (Clean Guitar Muted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Clean%20Guitar.fxp# (Clean Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Distorted%20Guitar%201.fxp# (Distorted Guitar 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Distorted%20Guitar%202.fxp# (Distorted Guitar 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Distorted%20Guitar%20Muted.fxp# (Distorted Guitar Muted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Flageolet.fxp# (Flageolet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Fret%20Noise.fxp# (Fret Noise)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Funk%20Guitar.fxp# (Funk Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Jazz%20Guitar.fxp# (Jazz Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Nylon%20String%20Guitar.fxp# (Nylon String Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Overdrive%20Guitar.fxp# (Overdrive Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Power%20Chord%201.fxp# (Power Chord)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Power%20Chord%202.fxp# (Power Chord 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Power%20Chord%20Muted%201.fxp# (Power Chord Muted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Power%20Chord%20Muted%202.fxp# (Power Chord Muted 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Steel%20String%20Guitar%201.fxp# (Steel String Guitar)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Steel%20String%20Guitar%202.fxp# (Steel String Guitar 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Guitars/Steel%20String%20Guitar%20DT.fxp# (Steel String Guitar DT)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Accordion%201.fxp# (Accordion 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Accordion%202.fxp# (Accordion 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Accordion%203.fxp# (Accordion 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Accordion%204.fxp# (Accordion 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Accordion%205.fxp# (Accordion 4)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Accordion%206.fxp# (Accordion 5)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Acoustic%20Piano%201.fxp# (Acoustic Piano 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Acoustic%20Piano%202.fxp# (Acoustic Piano 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Acoustic%20Piano%203.fxp# (Acoustic Piano 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Almondo.fxp# (Almondo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/An%20Ocean%20Song.fxp# (An Ocean Song)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/An%20Ocean%20Swift.fxp# (An Ocean Swift)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Anastasia.fxp# (Anastasia)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Arpsichord.fxp# (Arpsichord)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Blown%20Bottle.fxp# (Blown Bottle)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Brokeneon.fxp# (Brokeneon)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/CP%20Seventy.fxp# (CP Seventy)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Celesta.fxp# (Celesta)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Clavinet.fxp# (Clavinet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%201.fxp# (E. Piano 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%202.fxp# (E. Piano 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%203.fxp# (E. Piano 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%204%20Chorus.fxp# (E. Piano 4 Chorus)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%204%20Tremolo.fxp# (E. Piano 4 Tremolo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%204.fxp# (E. Piano 4)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/E.%20Piano%205.fxp# (Electric Piano 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Early%20Piano.fxp# (Early Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Elarisin.fxp# (Elarisin)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Elegant%20EP.fxp# (Elegant EP)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Everything.fxp# (Everything)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Evolution%20Arp.fxp# (Evolution Arp)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Formant%20Reeds.fxp# (Formant Reeds)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Galactikey.fxp# (Galactikey)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Good%20Ending.fxp# (Good Ending)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Gritty.fxp# (Gritty)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Guitary.fxp# (Guitary)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Harmonica.fxp# (Harmonica)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Harpkies.fxp# (Harpkies)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Harpsi.fxp# (Harpsi)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Harpsichord.fxp# (Harpsichord)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Honky%20Tonk.fxp# (Honky Tonk)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Icy%20Kalimba.fxp# (Icy Kalimba)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Interstellar%20Dark.fxp# (Interstellar Dark)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/It's%20an%20OB-X!.fxp# (It's an OB-X!)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/J60%20Neon%20Main.fxp# (J60 Neon Main)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/J60%20Neon%20PW%201.fxp# (J60 Neon PW 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/J60%20Neon%20PW%202.fxp# (J60 Neon PW 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/JX%20E.%20Piano%201.fxp# (JX E. Piano 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/JX%20E.%20Piano%202.fxp# (JX E. Piano 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/JX%20E.%20Piano%203.fxp# (JX E. Piano 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Kawari.fxp# (Kawari)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Leakeys.fxp# (Leakeys)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Lighthearted.fxp# (Lighthearted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Lo-Fi%20Piano.fxp# (Lo-Fi Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/MelloWow.fxp# (MelloWow)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Moon%20Piano%201.fxp# (Moon Piano 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Moon%20Piano%202.fxp# (Moon Piano 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Moon%20Piano%203.fxp# (Moon Piano 3)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Mouth%20Keys.fxp# (Mouth Keys)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/No%20Fate.fxp# (No Fate)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/No%20Longer%20Do%20I%20Tread%20The%20Sand%20Barefoot.fxp# (No Longer Do I Tread The Sand Barefoot)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Noireon.fxp# (Noireon)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/OB%20Piano.fxp# (OB Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/OBX%20Clavinet.fxp# (OBX Clavinet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Obiekies.fxp# (Obiekies)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Old%20Timer%20Piano.fxp# (Old Timer Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/PleasanTri.fxp# (PleasanTri)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Polee%20Quaire.fxp# (Polee Quaire)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Porta-Keys.fxp# (Porta-Keys)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Pulled%20PWM.fxp# (Pulled PWM)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Reed%20Organ.fxp# (Reed Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Return%20Youngman.fxp# (Return Youngman)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Rondo.fxp# (Rondo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/SEM%20Piano.fxp# (SEM Piano)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Santori%20Time.fxp# (Santori Time)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Separate%20Journey.fxp# (Separate Journey)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Siner.fxp# (Siner)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Smoothful.fxp# (Smoothful)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Space%20Bells.fxp# (Space Bells)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Spacekies.fxp# (Spacekies)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Subtle.fxp# (Subtle)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Subtler.fxp# (Subtler)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Sweet%20Spot.fxp# (Sweet Spot)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/The%20Cold%20Seventh.fxp# (The Cold Seventh)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Thin%20Plinky.fxp# (Thin Plinky)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Twindlin'.fxp# (Twindlin')
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Keys/Zen%20Garden.fxp# (Zen Garden)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/2077%20Lead.fxp# (2077 Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/8VM%20Lead.fxp# (8VM Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Abyss%20Lead.fxp# (Abyss Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Dimmerton.fxp# (Dimmerton)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Drunk%20Glider.fxp# (Drunk Glider)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Fire%20Dragon.fxp# (Fire Dragon)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Five%20Double.fxp# (Five Double)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Five%20Eight%20Toy.fxp# (Five Eight Toy)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Formant%20Lead.fxp# (Formant Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Freak%20Mod.fxp# (Freak Mod)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/FunKey.fxp# (FunKey)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Funk%20Lead.fxp# (Funk Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Funky%20Cat.fxp# (Funky Cat)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Funky%20Munky.fxp# (Funky Munky)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Gasp%20Lead.fxp# (Gasp Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Halogenic.fxp# (Halogenic)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Heverly%20Bills.fxp# (Heverly Bills)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Mean%20Lead.fxp# (Mean Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Miwara.fxp# (Miwara)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Mono%20Monsta.fxp# (Mono Monsta)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Monoplane%20Glide.fxp# (Monoplane Glide)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Muuger.fxp# (Muuger)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Plasticon.fxp# (Plasticon)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Pulsapart.fxp# (Pulsapart)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Pulsrage.fxp# (Pulsrage)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Recorders.fxp# (Recorders)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Resweeper.fxp# (Resweeper)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Rock%20Unison.fxp# (Rock Unison)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/SIDicious.fxp# (SIDicious)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Saucer.fxp# (Saucer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Scanners.fxp# (Scanners)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Shadow%20Sync.fxp# (Shadow Sync)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Skreecher.fxp# (Skreecher)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Smother%20Lead.fxp# (Smother Lead)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Strained%20Filtah.fxp# (Strained Filtah)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Street%20Hawk.fxp# (Street Hawk)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Super-Saw.fxp# (Super-Saw)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Thruster.fxp# (Thruster)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Tri-Things.fxp# (Tri-Things)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Tungsten%20Sync.fxp# (Tungsten Sync)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Unison%20Fear.fxp# (Unison Fear)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Unison%20SIDicious.fxp# (Unison SIDicious)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Leads/Xcentor.fxp# (Xcentor)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Glockenspiel.fxp# (Glockenspiel)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Mallet%20Release.fxp# (Mallet Release)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Mallet%20Synth.fxp# (Mallet Synth)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Marimba.fxp# (Marimba)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Simple%20Mallet.fxp# (Simple Mallet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Steel%20Drums.fxp# (Steel Drums)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Tubular%20Bells.fxp# (Tubular Bells)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Vibraphone.fxp# (Vibraphone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Mallets/Xylophone.fxp# (Xylophone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Carborgen.fxp# (Carborgen)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Church%20Organ.fxp# (Church Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Continental.fxp# (Continental)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Haunted%20Reeds.fxp# (Haunted Reeds)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Klassika.fxp# (Klassika)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Laurens%20Organ.fxp# (Laurens Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Oberphisa.fxp# (Oberphisa)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Old%20Timer.fxp# (Old Timer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Organ%20Flutes.fxp# (Organ Flutes)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Percussive%20Organ%201.fxp# (Percussive Organ 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Percussive%20Organ%202.fxp# (Percussive Organ 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Rocker.fxp# (Rocker)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Rotary%20Organ%201.fxp# (Rotary Organ 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Rotary%20Organ%202.fxp# (Rotary Organ 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Rotary%20Organ%203.fxp# (Rotary Organ 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Rotary%20Organ.fxp# (Rotary Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Tonewheels.fxp# (Tonewheels)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Transistorg.fxp# (Transistorg)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Organs/Wrong%20Organ.fxp# (Wrong Organ)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/5%20AM%20Pad.fxp# (5 AM Pad)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Astheas.fxp# (Astheas)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Aziteta.fxp# (Aziteta)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Breathe.fxp# (Breathe)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Canada.fxp# (Canada)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Carbonized.fxp# (Carbonized)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Childhood.fxp# (Childhood)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Cry%20In%20The%20Sky.fxp# (Cry In The Sky)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Cythrata.fxp# (Cythrata)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Dark%20Future.fxp# (Dark Future)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Dhyana.fxp# (Dhyana)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Die%20Alone.fxp# (Die Alone)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Discovery.fxp# (Discovery)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Dramady%20More.fxp# (Dramady More)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Dreaming%20Anew.fxp# (Dreaming Anew)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Emoshi.fxp# (Emoshi)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Ephur.fxp# (Ephur)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Eternal%20Departure.fxp# (Eternal Departure)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Fading%20Memory.fxp# (Fading Memory)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Fissures.fxp# (Fissures)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Fizzy.fxp# (Fizzy)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Flowcasionally.fxp# (Flowcasionally)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Give%20It%20Time.fxp# (Give It Time)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Glitchorin.fxp# (Glitchorin)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/In%20Sweep.fxp# (In Sweep)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/It's%20Complicated.fxp# (It's Complicated)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Just%20A%20Pad.fxp# (Just A Pad)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Minor%206.fxp# (Minor 6)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Minthus.fxp# (Minthus)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Mission%20To%20Mars.fxp# (Mission To Mars)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Morning%20Glow.fxp# (Morning Glow)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/My%20Maya.fxp# (My Maya)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Nanotube.fxp# (Nanotube)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/New%20Day.fxp# (New Day)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/OB%20One.fxp# (OB One)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/OBelisk.fxp# (OBelisk)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Ocean%20Pits.fxp# (Ocean Pits)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Optyd.fxp# (Optyd)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Other%20Dream.fxp# (Other Dream)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Othirs.fxp# (Othirs)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Ounor.fxp# (Ounor)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Quozosm.fxp# (Quozosm)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Remembrance.fxp# (Remembrance)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Rich.fxp# (Rich)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Ripley.fxp# (Ripley)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Sadness%20Radio.fxp# (Sadness Radio)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Seocang.fxp# (Seocang)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Settling.fxp# (Settling)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Soriniscape.fxp# (Soriniscape)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Sun%20Ray.fxp# (Sun Ray)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Super%20Drama.fxp# (Super Drama)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Sweeprise.fxp# (Sweeprise)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Tremolo%20Choir.fxp# (Tremolo Choir)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Tremolo.fxp# (Tremolo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Unfolding.fxp# (Unfolding)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Usthavur.fxp# (Usthavur)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Vintage%20Swell.fxp# (Vintage Swell)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Violord.fxp# (Violord)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Walking%20On%20Shells.fxp# (Walking On Shells)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Warmth.fxp# (Warmth)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Wasteland%20One.fxp# (Wasteland One)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Wasteland%20Two.fxp# (Wasteland Two)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Waveling.fxp# (Waveling)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Pads/Xatal.fxp# (Xatal)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Bongo.fxp# (Bongo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Conga%20Muted.fxp# (Conga Muted)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Conga.fxp# (Conga)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Cowbell.fxp# (Cowbell)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Heart%20Kick.fxp# (Heart Kick)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Pan%20Drum.fxp# (Pan Drum)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Robo%20Percer.fxp# (Robo Percer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Shaker.fxp# (Shaker)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Taiko.fxp# (Taiko)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Percussion/Tambourine.fxp# (Tambourine)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Acidisillification.fxp# (Acidisillification)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Bright%20Side.fxp# (Bright Side)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Firefly%20Embers.fxp# (Firefly Embers)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/J60%20PWM%20Pluck.fxp# (J60 PWM Pluck)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/J60%20Saw%20Pluck.fxp# (J60 Saw Pluck)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/On%20Bent%20Key.fxp# (On Bent Key)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Pacer.fxp# (Pacer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Pizzi.fxp# (Pizzi)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Riff%20Structure.fxp# (Riff Structure)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Simple%20Saw%20Pluck.fxp# (Simple Saw Pluck)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Small%20Steps.fxp# (Small Steps)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Plucks/Voyet%20Sqrx.fxp# (Voyet Sqrx)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Clicky.fxp# (Clicky)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Dark%20Wave.fxp# (Dark Wave)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Green%20Fury.fxp# (Green Fury)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Hold%20One%20Back.fxp# (Hold One Back)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/In%20The%20Sky.fxp# (In The Sky)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Incenses.fxp# (Incenses)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Into%20Cinemas.fxp# (Into Cinemas)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/It%20Is%20Alive.fxp# (It Is Alive)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Noiser.fxp# (Noiser)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Oleinized.fxp# (Oleinized)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Overvolt.fxp# (Overvolt)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Radio%20Sizzle.fxp# (Radio Sizzle)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Rain%20On%20The%20Roof.fxp# (Rain On The Roof)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Sand%20For%20Breakfast.fxp# (Sand For Breakfast)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Saucer.fxp# (Saucer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Scratch%20Beat.fxp# (Scratch Beat)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Serious%20Intentions.fxp# (Serious Intentions)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/Taj%20Syncer.fxp# (Taj Syncer)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Soundscapes/VHS%20Gallop.fxp# (VHS Gallop)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Attack%20Strings.fxp# (Attack Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Cello.fxp# (Cello)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Double%20Bass.fxp# (Double Bass)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Fast%20Strings.fxp# (Fast Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Gentle%20Synthy%20Ensemble.fxp# (Gentle Synthy Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Harmonic%20Sweep%20Strings.fxp# (Harmonic Sweep Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Harp.fxp# (Harp)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/High%20Strings.fxp# (High Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Low%20Strings.fxp# (Low Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Marcato%20Strings.fxp# (Marcato Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Pizzicato%20Strings.fxp# (Pizzicato Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Soft%20Strings.fxp# (Soft Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Sombre%20Dance.fxp# (Sombre Dance)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/String%20Machine.fxp# (String Machine)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/String%20Section%20Large.fxp# (String Section Large)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/String%20Section%20Small.fxp# (String Section Small)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Stringesque.fxp# (Stringesque)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Swept%20Tremolo%20Strings.fxp# (Swept Tremolo Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Tremolo%20Strings.fxp# (Tremolo Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Uneasy%20Strings.fxp# (Uneasy Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Unison%20Strings.fxp# (Unison Strings)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Viola.fxp# (Viola)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Strings/Violin.fxp# (Violin)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Choir%20Aah%201.fxp# (Choir Aah 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Choir%20Aah%202.fxp# (Choir Aah 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Choir%20Ooh%201.fxp# (Choir Ooh 1)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Choir%20Ooh%202.fxp# (Choir Ooh 2)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Choirah.fxp# (Choirah)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Fuath.fxp# (Fuath)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Heli.fxp# (Heli)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Missa%20Pro.fxp# (Missa Pro)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Whoa,%20Easier!.fxp# (Whoa, Easier!)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Woe%20Woe.fxp# (Woe Woe)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Voices/Woo-Aah.fxp# (Woo-Aah)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Alto%20Sax%20Ensemble.fxp# (Alto Sax Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Alto%20Sax%20Growl.fxp# (Alto Sax Growl)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Alto%20Sax.fxp# (Alto Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Baritone%20Sax.fxp# (Baritone Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Bassoon.fxp# (Bassoon)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Clarinet%20Ensemble.fxp# (Clarinet Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Clarinet.fxp# (Clarinet)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/English%20Horn.fxp# (English Horn)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Flute.fxp# (Flute)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Oboe.fxp# (Oboe)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Piccolo.fxp# (Piccolo)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Reeder.fxp# (Reeder)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Soprano%20Sax.fxp# (Soprano Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Tenor%20Sax%20Ensemble.fxp# (Tenor Sax Ensemble)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Tenor%20Sax%20Soft.fxp# (Tenor Sax Soft)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Tenor%20Sax.fxp# (Tenor Sax)
+#PRS> clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Winds/Vuvuzela%20Jam.fxp# (Vuvuzela Jam)
+=== set 0 0.25
+=== preset clap-preset:0:/usr/share/Surge%20Synth%20Team/OB-Xf/Patches/Atmospheres/Aboard%20The%20Arp%20Train.fxp#
+#CTR> 0#2618392=0.500000
+#CTR> 1#76481830=0.491600
+#CTR> 2#95442972=0.250000
+#CTR> 3#95442973=0.750000
+#CTR> 4#95442974=0.250000
+#CTR> 5#95442975=0.750000
+#CTR> 6#95442976=0.250000
+#CTR> 7#95442977=0.750000
+#CTR> 8#95442978=0.250000
+#CTR> 9#95442979=0.750000
+#CTR> 10#144219380=0.083333
+#CTR> 11#221111070=0.349510
+#CTR> 12#316504537=0.532000
+#CTR> 13#316653554=0.217030
+#CTR> 14#347715454=0.097430
+#CTR> 15#394581244=0.144000
+#CTR> 16#394581245=0.647010
+#CTR> 17#394581246=0.875195
+#CTR> 18#416053387=0.003790
+#CTR> 19#423210395=0.753955
+#CTR> 20#423210396=0.964000
+#CTR> 21#423210397=0.640000
+#CTR> 22#437290968=0.367200
+#CTR> 23#440195419=0.602310
+#CTR> 24#440371634=0.421350
+#CTR> 25#448982327=0.135950
+#CTR> 27#483694633=0.736000
+#CTR> 28#484720154=1.000000
+#CTR> 29#585361871=0.563530
+#CTR> 31#772938620=1.000000
+#CTR> 32#853885422=0.638690
+#CTR> 33#925838481=0.040800
+#CTR> 35#976844237=0.852719
+#CTR> 36#1011920517=0.497910
+#CTR> 37#1084855828=0.108000
+#CTR> 38#1084855829=0.936000
+#CTR> 39#1092711568=0.172000
+#CTR> 40#1123079773=0.612000
+#CTR> 41#1147687487=1.000000
+#CTR> 42#1155367099=0.083333
+#CTR> 43#1226642157=0.707400
+#CTR> 44#1233236189=0.428000
+#CTR> 45#1341569042=0.505250
+#CTR> 46#1344200992=0.605030
+#CTR> 47#1344265474=0.172000
+#CTR> 49#1360159250=0.226880
+#CTR> 50#1443935696=0.500000
+#CTR> 51#1443936657=1.000000
+#CTR> 52#1456792171=0.227360
+#CTR> 53#1573592378=0.723980
+#CTR> 55#1762342029=0.059640
+#CTR> 57#1840741797=0.197946
+#CTR> 59#2149140505=1.000000
+#CTR> 60#2191500983=0.075090
+#CTR> 61#2220130134=0.500000
+#CTR> 62#2225790570=0.220000
+#CTR> 63#2242865091=0.008130
+#CTR> 65#2247869718=1.000000
+#CTR> 66#2263743217=0.134460
+#CTR> 67#2280490429=1.000000
+#CTR> 68#2289136321=0.264000
+#CTR> 69#2301671876=0.989130
+#CTR> 70#2303175864=0.131700
+#CTR> 72#2345654010=1.000000
+#CTR> 73#2349212853=0.871165
+#CTR> 74#2425411943=0.435080
+#CTR> 75#2491233627=0.271960
+#CTR> 76#2537955799=0.982302
+#CTR> 78#2567951162=0.276000
+#CTR> 79#2655561957=0.003670
+#CTR> 81#2859660369=0.209390
+#CTR> 82#2881807187=0.704000
+#CTR> 83#2881807188=0.501000
+#CTR> 84#2911583149=0.654320
+#CTR> 85#2913491466=0.167950
+#CTR> 86#3015448291=0.096774
+#CTR> 87#3049945585=0.836480
+#CTR> 88#3056932633=0.500000
+#CTR> 89#3137518832=0.484100
+#CTR> 90#3273831992=0.683770
+#CTR> 91#3339867273=0.051355
+#CTR> 94#3614810044=0.238750
+#CTR> 95#3615733565=0.824000
+#CTR> 96#3649043350=0.278950
+#CTR> 97#3773177150=0.333333
+#CTR> 98#3931448529=0.500000
+#CTR> 99#3931449490=1.000000
+#CTR> 100#4063986860=0.152710
+#CTR> 101#4128492882=1.000000
+#CTR> 102#4165141260=0.068940
+#CTR> 103#4184155934=0.501140
+#CTR> 66#2263743217=0.134457
+#CTR> 102#4165141260=0.068940
+#CTR> 35#976844237=0.852719
+#CTR> 89#3137518832=0.484096
+#CTR> 46#1344200992=0.605034
+#CTR> 29#585361871=0.563527
+#CTR> 1#76481830=0.491596
+#CTR> 84#2911583149=0.654323
+#CTR> 55#1762342029=0.059637
+#CTR> 32#853885422=0.638685
+#CTR> 74#2425411943=0.435078
+#CTR> 69#2301671876=0.989126
+#CTR> 79#2655561957=0.003669
+#CTR> 39#1092711568=0.172000
+#CTR> 91#3339867273=0.051357
+#CTR> 22#437290968=0.367197
+#CTR> 13#316653554=0.217033
+#CTR> 57#1840741797=0.197946
+#CTR> 96#3649043350=0.278953
+#CTR> 43#1226642157=0.707403
+#CTR> 90#3273831992=0.683773
+#CTR> 23#440195419=0.602306
+#CTR> 87#3049945585=0.836485
+#CTR> 100#4063986860=0.152712
+#CTR> 25#448982327=0.135947
+#CTR> 70#2303175864=0.131699
+#CTR> 94#3614810044=0.238750
+#CTR> 83#2881807188=0.500996
+#CTR> 17#394581246=0.875193
+#CTR> 63#2242865091=0.008130
+#CTR> 60#2191500983=0.075090
+#CTR> 37#1084855828=0.108000
+#CTR> 19#423210395=0.753955
+#CTR> 73#2349212853=0.871163
+#CTR> 49#1360159250=0.226881
+#CTR> 52#1456792171=0.227360
+#CTR> 81#2859660369=0.209390
+#CTR> 33#925838481=0.040803
+#CTR> 53#1573592378=0.723978
+#CTR> 103#4184155934=0.501141
+#CTR> 18#416053387=0.003792
+#CTR> 24#440371634=0.421350
+#CTR> 85#2913491466=0.167950
+#CTR> 14#347715454=0.097426
+=== controls
+#CTR> 0#2618392=0.500000
+#CTR> 1#76481830=0.491596
+#CTR> 2#95442972=0.250000
+#CTR> 3#95442973=0.750000
+#CTR> 4#95442974=0.250000
+#CTR> 5#95442975=0.750000
+#CTR> 6#95442976=0.250000
+#CTR> 7#95442977=0.750000
+#CTR> 8#95442978=0.250000
+#CTR> 9#95442979=0.750000
+#CTR> 10#144219380=0.083333
+#CTR> 11#221111070=0.349510
+#CTR> 12#316504537=0.532000
+#CTR> 13#316653554=0.217033
+#CTR> 14#347715454=0.097426
+#CTR> 15#394581244=0.144000
+#CTR> 16#394581245=0.647010
+#CTR> 17#394581246=0.875193
+#CTR> 18#416053387=0.003792
+#CTR> 19#423210395=0.753955
+#CTR> 20#423210396=0.964000
+#CTR> 21#423210397=0.640000
+#CTR> 22#437290968=0.367197
+#CTR> 23#440195419=0.602306
+#CTR> 24#440371634=0.421350
+#CTR> 25#448982327=0.135947
+#CTR> 26#483664842=1.000000
+#CTR> 27#483694633=0.736000
+#CTR> 28#484720154=1.000000
+#CTR> 29#585361871=0.563527
+#CTR> 30#623735408=0.000000
+#CTR> 31#772938620=1.000000
+#CTR> 32#853885422=0.638685
+#CTR> 33#925838481=0.040803
+#CTR> 34#948215086=0.500000
+#CTR> 35#976844237=0.852719
+#CTR> 36#1011920517=0.497910
+#CTR> 37#1084855828=0.108000
+#CTR> 38#1084855829=0.936000
+#CTR> 39#1092711568=0.172000
+#CTR> 40#1123079773=0.612000
+#CTR> 41#1147687487=1.000000
+#CTR> 42#1155367099=0.083333
+#CTR> 43#1226642157=0.707403
+#CTR> 44#1233236189=0.428000
+#CTR> 45#1341569042=0.505250
+#CTR> 46#1344200992=0.605034
+#CTR> 47#1344265474=0.172000
+#CTR> 48#1346699284=0.000000
+#CTR> 49#1360159250=0.226881
+#CTR> 50#1443935696=0.500000
+#CTR> 51#1443936657=1.000000
+#CTR> 52#1456792171=0.227360
+#CTR> 53#1573592378=0.723978
+#CTR> 54#1640980049=0.000000
+#CTR> 55#1762342029=0.059637
+#CTR> 56#1837230465=0.000000
+#CTR> 57#1840741797=0.197946
+#CTR> 58#2138507852=0.000000
+#CTR> 59#2149140505=1.000000
+#CTR> 60#2191500983=0.075090
+#CTR> 61#2220130134=0.500000
+#CTR> 62#2225790570=0.220000
+#CTR> 63#2242865091=0.008130
+#CTR> 64#2242866052=0.000000
+#CTR> 65#2247869718=1.000000
+#CTR> 66#2263743217=0.134457
+#CTR> 67#2280490429=1.000000
+#CTR> 68#2289136321=0.264000
+#CTR> 69#2301671876=0.989126
+#CTR> 70#2303175864=0.131699
+#CTR> 71#2320583702=0.000000
+#CTR> 72#2345654010=1.000000
+#CTR> 73#2349212853=0.871163
+#CTR> 74#2425411943=0.435078
+#CTR> 75#2491233627=0.271960
+#CTR> 76#2537955799=0.982302
+#CTR> 77#2538307266=1.000000
+#CTR> 78#2567951162=0.276000
+#CTR> 79#2655561957=0.003669
+#CTR> 80#2694050350=0.000000
+#CTR> 81#2859660369=0.209390
+#CTR> 82#2881807187=0.704000
+#CTR> 83#2881807188=0.500996
+#CTR> 84#2911583149=0.654323
+#CTR> 85#2913491466=0.167950
+#CTR> 86#3015448291=0.096774
+#CTR> 87#3049945585=0.836485
+#CTR> 88#3056932633=0.500000
+#CTR> 89#3137518832=0.484096
+#CTR> 90#3273831992=0.683773
+#CTR> 91#3339867273=0.051357
+#CTR> 92#3543309471=1.000000
+#CTR> 93#3589525462=0.000000
+#CTR> 94#3614810044=0.238750
+#CTR> 95#3615733565=0.824000
+#CTR> 96#3649043350=0.278953
+#CTR> 97#3773177150=0.333333
+#CTR> 98#3931448529=0.500000
+#CTR> 99#3931449490=1.000000
+#CTR> 100#4063986860=0.152712
+#CTR> 101#4128492882=1.000000
+#CTR> 102#4165141260=0.068940
+#CTR> 103#4184155934=0.501141
+bypass=0
+=== set nosuch 1
+error: unknown control `nosuch'
+=== bogus
+error: invalid command
+=== save state /tmp/jalv-golden-clap-ob-xf-state
+#STA> saved /tmp/jalv-golden-clap-ob-xf-state
+=== load state /tmp/jalv-golden-clap-ob-xf-state
+#STA> loaded /tmp/jalv-golden-clap-ob-xf-state
+=== bypass 1
+=== bypass 0
+=== load state /proc/jalv-golden-nosuch
+#STA> error load state: filesystem error: cannot make canonical path: No such file or directory [/proc/jalv-golden-nosuch]
+=== exit 0

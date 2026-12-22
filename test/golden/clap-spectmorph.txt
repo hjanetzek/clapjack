@@ -1,0 +1,33 @@
+#CTR> 0#100=0.000000
+#CTR> 1#101=0.000000
+#CTR> 2#102=0.000000
+#CTR> 3#103=0.000000
+> 
+=== controls
+#CTR> 0#100=0.000000
+#CTR> 1#101=0.000000
+#CTR> 2#102=0.000000
+#CTR> 3#103=0.000000
+bypass=0
+=== monitors
+=== presets
+=== set 0 0.25
+=== controls
+#CTR> 0#100=0.250000
+#CTR> 1#101=0.000000
+#CTR> 2#102=0.000000
+#CTR> 3#103=0.000000
+bypass=0
+=== set nosuch 1
+error: unknown control `nosuch'
+=== bogus
+error: invalid command
+=== save state /tmp/jalv-golden-clap-spectmorph-state
+#STA> saved /tmp/jalv-golden-clap-spectmorph-state
+=== load state /tmp/jalv-golden-clap-spectmorph-state
+#STA> loaded /tmp/jalv-golden-clap-spectmorph-state
+=== bypass 1
+=== bypass 0
+=== load state /proc/jalv-golden-nosuch
+#STA> error load state: filesystem error: cannot make canonical path: No such file or directory [/proc/jalv-golden-nosuch]
+=== exit 0

@@ -5,7 +5,7 @@
 # clapjack's JACK tests in a test VM (zynthian-ui's tools/vm_new.sh, Arch): a private jack2 with the dummy
 # backend (/opt/jack, the kiosk session stopped), then the CLAP and the LV2 end-to-end tests.
 #
-#   test/run_vm_tests.sh [CLAP_PLUGINS_BUNDLE]
+#   test/run_vm_tests.sh [CLAP_PLUGINS_BUNDLE]   (OSCAIRN_PLUGINS: a build's plugins/, for the golden test's)
 #
 # Run from the built tree (build/jalv). CLAP_PLUGINS_BUNDLE: free-audio/clap-plugins' clap-plugins.clap, for
 # test_clap_plugins.py (skipped without it, said so). PY: the Python with JACK-Client and numpy
@@ -29,6 +29,10 @@ links=$(mktemp -d)
 ln -s "$PWD"/build/test/*.lv2 "$links"/
 export LV2_PATH="$links:/usr/lib/lv2"
 
+# Each test's whole output, for a failure's details
+logs=${LOGS:-/tmp/clapjack-tests}
+mkdir -p "$logs"
+
 failed=0
 run() {
     local name=$1
@@ -36,9 +40,11 @@ run() {
     local out
     out=$(timeout 900 "$py" "$@" 2>&1)
     local rc=$?
+    echo "$out" > "$logs/$name.log"
     echo "$name: $(echo "$out" | tail -1)"
     if [ $rc -ne 0 ]; then
         echo "$out" | grep -E "^FAIL" | sed 's/^/    /'
+        echo "    (all of it: $logs/$name.log)"
         failed=1
     fi
 }
