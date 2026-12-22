@@ -1,0 +1,25 @@
+# clapjack's C interface to its CLAP host (Oscairn's oscairn-clap-host, imported into third_party/oscairn by
+# tools/import-oscairn.sh): exactly what jalv's frontends and JACK backend need, as a static library and
+# src/clap_plugin.h. No crates.io dependencies, so it builds offline.
+[package]
+name = "clapjack-host"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+oscairn-clap-host = { path = "../third_party/oscairn/core/clap-host/rust" }
+clap-sys = { path = "../third_party/oscairn/core/clap-host/rust/vendor/clap-sys-0.5.0" }
+
+# Not part of any workspace above it.
+[workspace]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+debug = "line-tables-only"
