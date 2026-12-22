@@ -8,6 +8,7 @@
 //! plugin, those two on one audio thread. No function unwinds into C: a panic is caught and becomes the failure value.
 //! The audio thread's calls allocate nothing: the event buffer is made at load.
 
+pub mod mpe;
 pub mod presets;
 
 use std::cell::UnsafeCell;
@@ -91,6 +92,8 @@ pub struct ClapjackPluginImpl {
     max_frames: u32,
     /// The audio thread's: a block's events, made at load.
     events: UnsafeCell<Box<[Event]>>,
+    /// The audio thread's: JACK MIDI as the note port takes it (CLAP notes with ids and MPE as expressions, or MIDI)
+    notes: UnsafeCell<Box<mpe::NoteIn>>,
     /// The main thread's: the plugin's own presets (preset-discovery: asked once, it may take a while), and the
     /// list clapjack_preset_count made last (theirs, then the host-side ones), as (URI, name).
     plugin_presets: Mutex<Option<Vec<(String, String)>>>,
@@ -143,6 +146,7 @@ impl ClapjackPluginImpl {
         let (inputs, outputs) = (ports(true), ports(false));
         let params = instance.parameters(|p| p.to_vec());
         let (note_inputs, note_outputs) = (instance.note_input_ports(), instance.note_output_ports());
+        let notes = mpe::NoteIn::new(mpe::Mode::of(instance.note_dialects(0)), rate);
         Ok(ClapjackPluginImpl {
             instance,
             id,
@@ -155,6 +159,7 @@ impl ClapjackPluginImpl {
             params,
             max_frames,
             events: UnsafeCell::new(vec![Event::default(); MAX_EVENTS].into_boxed_slice()),
+            notes: UnsafeCell::new(notes),
             plugin_presets: Mutex::new(None),
             listed: Mutex::new(Vec::new()),
         })
@@ -424,6 +429,9 @@ pub unsafe extern "C" fn clapjack_process(
         }
         // SAFETY: the audio thread's own buffer; nothing else touches it.
         let buffer = unsafe { &mut *p.events.get() };
+        // SAFETY: as the buffer.
+        let notes = unsafe { &mut *p.notes.get() };
+        notes.begin_block();
         let given: &[ClapjackEvent] = if events.is_null() || count == 0 {
             &[]
         } else {
@@ -435,7 +443,17 @@ pub unsafe extern "C" fn clapjack_process(
             if n == buffer.len() {
                 break; // more than a block takes: the rest are dropped
             }
-            if let Some(event) = to_event(e) {
+            if e.kind == CLAPJACK_MIDI && (1..=3).contains(&e.size) {
+                // As the note port takes it: one message may be several events (a master's expression, one a note)
+                notes.midi(e.frame, &e.data[..e.size as usize], 0, &mut |event| {
+                    if n == buffer.len() {
+                        return false;
+                    }
+                    buffer[n] = event;
+                    n += 1;
+                    true
+                });
+            } else if let Some(event) = to_event(e) {
                 buffer[n] = event;
                 n += 1;
             }
@@ -444,7 +462,9 @@ pub unsafe extern "C" fn clapjack_process(
         let t = unsafe { transport.as_ref() }.filter(|t| t.valid).map(to_transport);
         let t_ptr = t.as_ref().map_or(std::ptr::null(), |t| t as *const clap_event_transport);
         // SAFETY: the caller's buffers; our events; the transport lives through the call.
-        unsafe { p.instance.process(inputs, ni, outputs, no, frames, buffer.as_ptr(), n as u32, t_ptr) }
+        let ok = unsafe { p.instance.process(inputs, ni, outputs, no, frames, buffer.as_ptr(), n as u32, t_ptr) };
+        notes.end_block(frames, p.instance.output_events());
+        ok
     })
 }
 

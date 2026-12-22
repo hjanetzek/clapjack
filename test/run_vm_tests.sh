@@ -48,6 +48,7 @@ run clap_protocol test/test_clap_protocol.py build/jalv
 run clap_automation test/test_clap_automation.py build/jalv
 if [ -n "$bundle" ]; then
     run clap_plugins test/test_clap_plugins.py build/jalv "$bundle"
+    run clap_mpe test/test_clap_mpe.py build/jalv "$bundle"
 else
     echo "clap_plugins: not run (no clap-plugins.clap given)"
 fi

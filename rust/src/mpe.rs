@@ -1,0 +1,741 @@
+// Copyright 2026 Hannes Janetzek
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! JACK MIDI to a plugin's note input, in the dialect its port prefers. A port that prefers CLAP notes gets them with
+//! note ids, and MPE as note expressions: the zones from MPE's configuration message, the bend ranges from RPN 0, a
+//! member channel's pitch bend, channel pressure and controller 74 as the expressions of the note sounding there, a
+//! master channel's as those of every note of its zone (and of the notes that start in it later). A port that prefers
+//! MIDI (or MPE as MIDI) gets the bytes as they are, and reads the zones itself.
+//!
+//! The rules follow zynthian-omx's CLAP stage (omx-clap-core `clap_stage.h`, `omx_clap_note_in_ids`), so a plugin
+//! behaves the same in both hosts. Besides those: a channel outside the zones has its own bend range (RPN 0, default
+//! 2 semitones), where the stage keeps 2.
+//!
+//! The audio thread's: fixed arrays, nothing allocated, no lock.
+
+use clap_sys::events::*;
+use clap_sys::ext::note_ports::*;
+use oscairn_clap_host::event::Event;
+use std::mem::size_of;
+
+/// Note ids at once (sounding, or ended and waiting for the plugin's NOTE_END)
+pub const NOTE_IDS: usize = 256;
+/// How long an id waits for its NOTE_END after its note off, for a plugin that never sends one
+pub const NOTE_ID_HOLD_SECONDS: f64 = 2.0;
+/// MPE's default bend ranges, in semitones: a zone's member channels, its master channel
+pub const MPE_MEMBER_BEND: f64 = 48.0;
+pub const MPE_MASTER_BEND: f64 = 2.0;
+/// MIDI's default bend range of a channel outside the zones
+pub const BEND: f64 = 2.0;
+
+const NONE: i32 = -1;
+/// key_id of a key whose note on found no free id: its note off is dropped
+const SKIPPED: i32 = -2;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum State {
+    Free,
+    Held,
+    Released,
+}
+
+#[derive(Clone, Copy)]
+struct Slot {
+    state: State,
+    /// The plugin sent its NOTE_END while the key was held: free at the note off
+    ended: bool,
+    channel: u8,
+    key: u8,
+    released_at: i64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Zone {
+    /// Member channels, 0: no zone
+    members: u32,
+    master_bend: f64,
+    member_bend: f64,
+    /// The master's last bend (semitones), pressure, brightness, when it sent one since the zone was set
+    master: [Option<f64>; 3],
+}
+
+const EXPRESSIONS: [clap_note_expression; 3] = [CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_PRESSURE, CLAP_NOTE_EXPRESSION_BRIGHTNESS];
+
+/// What a port's dialects make of MIDI
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// As it is: the port prefers MIDI or MPE, or takes no CLAP notes (or there is no note port)
+    Raw,
+    /// CLAP notes and expressions; with `also_midi`, what has no CLAP form goes on as MIDI
+    Clap { also_midi: bool },
+}
+
+impl Mode {
+    /// The mode for a port's (supported, preferred) dialects: its preferred one when that is CLAP, MIDI or MPE and
+    /// supported, else CLAP when supported, else raw.
+    pub fn of(dialects: Option<(u32, u32)>) -> Mode {
+        let Some((supported, preferred)) = dialects else { return Mode::Raw };
+        let usable = CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE;
+        let chosen = if preferred & supported & usable != 0 && preferred.count_ones() == 1 {
+            preferred
+        } else if supported & CLAP_NOTE_DIALECT_CLAP != 0 {
+            CLAP_NOTE_DIALECT_CLAP
+        } else {
+            CLAP_NOTE_DIALECT_MIDI
+        };
+        if chosen == CLAP_NOTE_DIALECT_CLAP {
+            Mode::Clap { also_midi: supported & CLAP_NOTE_DIALECT_MIDI != 0 }
+        } else {
+            Mode::Raw
+        }
+    }
+}
+
+/// One note input's notes, ids and MPE zones
+pub struct NoteIn {
+    mode: Mode,
+    key_id: [[i32; 128]; 16],
+    /// The id of the newest note held on each channel: the one an MPE member channel's expressions address
+    chan_id: [i32; 16],
+    slots: [Slot; NOTE_IDS],
+    free: [u16; NOTE_IDS],
+    n_free: usize,
+    /// The selected RPN of each channel (MSB, LSB); 127, 127 none
+    rpn: [[u8; 2]; 16],
+    /// The lower zone (master channel 1), the upper (master channel 16)
+    zones: [Zone; 2],
+    /// The bend range of each channel outside the zones
+    bend: [f64; 16],
+    /// Frames since the start, at the start of this block
+    now: i64,
+    hold: i64,
+    /// Note ons without a free id, and messages with no form in the port's dialect, or no room in the block
+    pub skipped: u64,
+    pub unmappable: u64,
+    pub dropped: u64,
+}
+
+impl NoteIn {
+    pub fn new(mode: Mode, rate: f64) -> Box<NoteIn> {
+        let free_slot = Slot { state: State::Free, ended: false, channel: 0, key: 0, released_at: 0 };
+        let mut n = Box::new(NoteIn {
+            mode,
+            key_id: [[NONE; 128]; 16],
+            chan_id: [NONE; 16],
+            slots: [free_slot; NOTE_IDS],
+            free: [0; NOTE_IDS],
+            n_free: NOTE_IDS,
+            rpn: [[127; 2]; 16],
+            zones: [Zone::default(); 2],
+            bend: [BEND; 16],
+            now: 0,
+            hold: (rate * NOTE_ID_HOLD_SECONDS) as i64,
+            skipped: 0,
+            unmappable: 0,
+            dropped: 0,
+        });
+        // Taken from the top: id 0 first
+        for (i, f) in n.free.iter_mut().enumerate() {
+            *f = (NOTE_IDS - 1 - i) as u16;
+        }
+        n
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// The ids sounding or waiting for their NOTE_END
+    pub fn ids_in_use(&self) -> usize {
+        NOTE_IDS - self.n_free
+    }
+
+    /// Before a block's MIDI: ids whose NOTE_END didn't come within NOTE_ID_HOLD_SECONDS are free again
+    pub fn begin_block(&mut self) {
+        for i in 0..NOTE_IDS {
+            if self.slots[i].state == State::Released && self.now - self.slots[i].released_at >= self.hold {
+                self.free_id(i);
+            }
+        }
+    }
+
+    /// After the block: its frames, and the plugin's NOTE_END events (from its output events)
+    pub fn end_block(&mut self, frames: u32, output: &[Event]) {
+        for e in output {
+            let h = e.header();
+            if h.space_id == CLAP_CORE_EVENT_SPACE_ID && h.type_ == CLAP_EVENT_NOTE_END && h.size as usize >= size_of::<clap_event_note>() {
+                self.note_end(e.get::<clap_event_note>().note_id);
+            }
+        }
+        self.now += i64::from(frames);
+    }
+
+    /// The plugin ended the voice of `id`
+    pub fn note_end(&mut self, id: i32) {
+        let Ok(i) = usize::try_from(id) else { return };
+        if i >= NOTE_IDS {
+            return;
+        }
+        match self.slots[i].state {
+            State::Released => self.free_id(i),
+            State::Held => self.slots[i].ended = true,
+            State::Free => {}
+        }
+    }
+
+    fn free_id(&mut self, i: usize) {
+        self.slots[i].state = State::Free;
+        self.free[self.n_free] = i as u16;
+        self.n_free += 1;
+    }
+
+    fn take_id(&mut self, channel: u8, key: u8) -> i32 {
+        if self.n_free == 0 {
+            return NONE;
+        }
+        self.n_free -= 1;
+        let i = self.free[self.n_free] as usize;
+        self.slots[i] = Slot { state: State::Held, ended: false, channel, key, released_at: 0 };
+        i as i32
+    }
+
+    /// The note of `id` is off at `frame`: it waits for its NOTE_END, or is free at once when that came already
+    fn release_id(&mut self, id: i32, frame: u32) {
+        let i = id as usize;
+        let (channel, key) = (self.slots[i].channel as usize, self.slots[i].key as usize);
+        if self.key_id[channel][key] == id {
+            self.key_id[channel][key] = NONE;
+        }
+        if self.chan_id[channel] == id {
+            self.chan_id[channel] = NONE;
+        }
+        if self.slots[i].ended {
+            self.free_id(i);
+        } else {
+            self.slots[i].state = State::Released;
+            self.slots[i].released_at = self.now + i64::from(frame);
+        }
+    }
+
+    /// One MIDI message at `frame` of the block, as the events the port takes, handed to `out` (false: the block is
+    /// full). `port`: the note port's index.
+    pub fn midi(&mut self, frame: u32, data: &[u8], port: u16, out: &mut impl FnMut(Event) -> bool) {
+        if data.is_empty() || data[0] < 0x80 || data[0] >= 0xf0 || data.len() > 3 {
+            return; // system messages and sysex are not this one's (to_event passes them on as before)
+        }
+        let raw = |out: &mut dyn FnMut(Event) -> bool| out(Event::midi(data[0], *data.get(1).unwrap_or(&0), *data.get(2).unwrap_or(&0), frame, port));
+        let Mode::Clap { also_midi } = self.mode else {
+            if !raw(out) {
+                self.dropped += 1;
+            }
+            return;
+        };
+        let (kind, channel) = (data[0] & 0xf0, data[0] & 0x0f);
+        let byte = |i: usize| data.get(i).copied().unwrap_or(0) & 0x7f;
+        let port = i32::from(port);
+
+        if (kind == 0x80 || kind == 0x90) && data.len() == 3 {
+            let on = kind == 0x90 && byte(2) != 0;
+            self.note(frame, channel, byte(1), byte(2), on, port, out);
+            return;
+        }
+        if kind == 0xb0 && data.len() == 3 {
+            if self.rpn(channel, byte(1), byte(2)) && !also_midi {
+                return; // the host read it, and the port takes no MIDI
+            }
+            if byte(1) == 120 || byte(1) >= 123 {
+                self.release_channel(frame, channel);
+            }
+        }
+        if self.mpe(frame, kind, channel, data, port, out) {
+            return;
+        }
+        if also_midi {
+            if !raw(out) {
+                self.dropped += 1;
+            }
+            return;
+        }
+        let sent = match kind {
+            // All sound off, all notes off (and 124 to 127, which imply it): every key of the channel
+            0xb0 if data.len() == 3 && (byte(1) == 120 || byte(1) >= 123) => {
+                let kind = if byte(1) == 120 { CLAP_EVENT_NOTE_CHOKE } else { CLAP_EVENT_NOTE_OFF };
+                out(note_event(kind, frame, NONE, port, channel.into(), -1, 0.0))
+            }
+            0xe0 if data.len() == 3 => {
+                let value = bend(data) * self.bend[channel as usize];
+                out(expression(CLAP_NOTE_EXPRESSION_TUNING, frame, NONE, port, channel.into(), -1, value))
+            }
+            0xd0 if data.len() == 2 => out(expression(CLAP_NOTE_EXPRESSION_PRESSURE, frame, NONE, port, channel.into(), -1, f64::from(byte(1)) / 127.0)),
+            0xa0 if data.len() == 3 => {
+                // Poly pressure: one key, under its note's id
+                let id = self.key_id[channel as usize][byte(1) as usize].max(NONE);
+                out(expression(CLAP_NOTE_EXPRESSION_PRESSURE, frame, id, port, channel.into(), byte(1).into(), f64::from(byte(2)) / 127.0))
+            }
+            _ => {
+                self.unmappable += 1; // a controller, a program change: no CLAP note event carries it
+                return;
+            }
+        };
+        if !sent {
+            self.dropped += 1;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn note(&mut self, frame: u32, channel: u8, key: u8, velocity: u8, on: bool, port: i32, out: &mut impl FnMut(Event) -> bool) {
+        let (c, k) = (channel as usize, key as usize);
+        let v = f64::from(velocity) / 127.0;
+        let id = self.key_id[c][k];
+        if !on {
+            if id == SKIPPED {
+                self.key_id[c][k] = NONE; // its note on never reached the plugin
+                return;
+            }
+            // A note off with no room keeps its key held, so a later one still ends it
+            if out(note_event(CLAP_EVENT_NOTE_OFF, frame, id, port, channel.into(), key.into(), v)) {
+                if id >= 0 {
+                    self.release_id(id, frame);
+                }
+            } else {
+                self.dropped += 1;
+            }
+            return;
+        }
+        if id >= 0 {
+            // The key again while it sounds: the old note ends first, so no voice is left without its note off
+            if !out(note_event(CLAP_EVENT_NOTE_OFF, frame, id, port, channel.into(), key.into(), 0.0)) {
+                self.dropped += 1;
+                return;
+            }
+            self.release_id(id, frame);
+        }
+        let id = self.take_id(channel, key);
+        if id < 0 {
+            self.key_id[c][k] = SKIPPED;
+            self.skipped += 1;
+            return;
+        }
+        if !out(note_event(CLAP_EVENT_NOTE_ON, frame, id, port, channel.into(), key.into(), v)) {
+            self.free_id(id as usize);
+            self.dropped += 1;
+            return;
+        }
+        self.key_id[c][k] = id;
+        self.chan_id[c] = id;
+        // A note of a zone's member channel starts with what the master sent
+        if let Some((zi, true)) = self.role(channel) {
+            for (x, value) in self.zones[zi].master.into_iter().enumerate() {
+                if let Some(value) = value {
+                    if !out(expression(EXPRESSIONS[x], frame, id, port, channel.into(), key.into(), value)) {
+                        self.dropped += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every note of `channel` is off (all notes off, all sound off): the plugin ends them itself
+    fn release_channel(&mut self, frame: u32, channel: u8) {
+        for i in 0..NOTE_IDS {
+            if self.slots[i].state == State::Held && self.slots[i].channel == channel {
+                self.release_id(i as i32, frame);
+            }
+        }
+        for id in self.key_id[channel as usize].iter_mut() {
+            if *id == SKIPPED {
+                *id = NONE;
+            }
+        }
+    }
+
+    /// The zone `channel` is in, and whether it is a member (else the master); None outside the zones
+    fn role(&self, channel: u8) -> Option<(usize, bool)> {
+        for (zi, zone) in self.zones.iter().enumerate() {
+            let m = zone.members;
+            if m == 0 {
+                continue;
+            }
+            if channel == if zi == 0 { 0 } else { 15 } {
+                return Some((zi, false));
+            }
+            if is_member(zi, m, channel) {
+                return Some((zi, true));
+            }
+        }
+        None
+    }
+
+    /// Zone `zi` with `members` member channels (0: none). Its ranges are MPE's defaults again and the master's
+    /// values are forgotten; the other zone keeps the channels this one leaves (both share channels 2 to 15).
+    fn take_zone(&mut self, zi: usize, members: u32) {
+        let members = members.min(15);
+        self.zones[zi] = Zone::default();
+        if members == 0 {
+            return;
+        }
+        self.zones[zi] = Zone { members, master_bend: MPE_MASTER_BEND, member_bend: MPE_MEMBER_BEND, master: [None; 3] };
+        let room = if members >= 15 { 0 } else { 14 - members };
+        let other = &mut self.zones[1 - zi];
+        if other.members > room {
+            if room == 0 {
+                *other = Zone::default();
+            } else {
+                other.members = room;
+            }
+        }
+    }
+
+    /// A controller of the RPN protocol (101 and 100 select, 6 and 38 set): RPN 0 (bend range: semitones from 6,
+    /// cents from 38) of a zone's master, its members or a channel outside the zones; RPN 6 on channel 1 or 16, MPE's
+    /// configuration message (its value the member channels of the lower or upper zone). True when it was read.
+    fn rpn(&mut self, channel: u8, cc: u8, value: u8) -> bool {
+        let c = channel as usize;
+        if cc == 101 || cc == 100 {
+            self.rpn[c][usize::from(cc == 100)] = value;
+            return true;
+        }
+        if (cc != 6 && cc != 38) || self.rpn[c][0] != 0 {
+            return false;
+        }
+        if self.rpn[c][1] == 6 && cc == 6 && (channel == 0 || channel == 15) {
+            self.take_zone(usize::from(channel == 15), value.into());
+            return true;
+        }
+        if self.rpn[c][1] != 0 {
+            return false;
+        }
+        let range = match self.role(channel) {
+            Some((zi, false)) => &mut self.zones[zi].master_bend,
+            Some((zi, true)) => &mut self.zones[zi].member_bend,
+            None => &mut self.bend[c],
+        };
+        *range = if cc == 6 { f64::from(value) } else { range.floor() + f64::from(value) / 100.0 };
+        true
+    }
+
+    /// A zone channel's pitch bend, channel pressure or controller 74 as note expressions; true when it was one
+    fn mpe(&mut self, frame: u32, kind: u8, channel: u8, data: &[u8], port: i32, out: &mut impl FnMut(Event) -> bool) -> bool {
+        let Some((zi, member)) = self.role(channel) else { return false };
+        let zone = self.zones[zi];
+        let (x, value) = match kind {
+            0xe0 if data.len() == 3 => (0, bend(data) * if member { zone.member_bend } else { zone.master_bend }),
+            0xd0 if data.len() == 2 => (1, f64::from(data[1] & 0x7f) / 127.0),
+            0xb0 if data.len() == 3 && data[1] == 74 => (2, f64::from(data[2] & 0x7f) / 127.0),
+            _ => return false,
+        };
+        if member {
+            // The note sounding on the member channel (the whole channel when none does)
+            let id = self.chan_id[channel as usize];
+            let key = if id >= 0 { i32::from(self.slots[id as usize].key) } else { -1 };
+            if !out(expression(EXPRESSIONS[x], frame, id, port, channel.into(), key, value)) {
+                self.dropped += 1;
+            }
+            return true;
+        }
+        // The master: every note of its zone, now and when they start
+        self.zones[zi].master[x] = Some(value);
+        for i in 0..NOTE_IDS {
+            let s = self.slots[i];
+            if s.state == State::Held && is_member(zi, zone.members, s.channel) && !out(expression(EXPRESSIONS[x], frame, i as i32, port, s.channel.into(), s.key.into(), value)) {
+                self.dropped += 1;
+            }
+        }
+        true
+    }
+}
+
+/// Whether `channel` is a member of zone `zi` (0 lower: from channel 2 up; 1 upper: from 15 down) of `members`
+fn is_member(zi: usize, members: u32, channel: u8) -> bool {
+    if zi == 0 {
+        channel >= 1 && u32::from(channel) <= members
+    } else {
+        channel <= 14 && u32::from(channel) + members >= 15
+    }
+}
+
+/// A pitch bend message's value, -1 to just under 1
+fn bend(data: &[u8]) -> f64 {
+    f64::from((i32::from(data[2] & 0x7f) << 7 | i32::from(data[1] & 0x7f)) - 8192) / 8192.0
+}
+
+fn note_event(kind: u16, frame: u32, id: i32, port: i32, channel: i32, key: i32, velocity: f64) -> Event {
+    let mut e = Event::note(true, key, velocity, frame, channel, port, id);
+    e.header_mut().type_ = kind;
+    e
+}
+
+fn expression(id: clap_note_expression, frame: u32, note_id: i32, port: i32, channel: i32, key: i32, value: f64) -> Event {
+    Event::from(&clap_event_note_expression {
+        header: clap_event_header {
+            size: size_of::<clap_event_note_expression>() as u32,
+            time: frame,
+            space_id: CLAP_CORE_EVENT_SPACE_ID,
+            type_: CLAP_EVENT_NOTE_EXPRESSION,
+            flags: 0,
+        },
+        expression_id: id,
+        note_id,
+        port_index: port as i16,
+        channel: channel as i16,
+        key: key as i16,
+        value,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CLAP_ONLY: Mode = Mode::Clap { also_midi: false };
+
+    /// What `midi` made of the messages, as (type, note id, channel, key, value) per event
+    fn run(n: &mut NoteIn, messages: &[&[u8]]) -> Vec<(u16, i32, i16, i16, f64)> {
+        let mut got = Vec::new();
+        for m in messages {
+            n.midi(0, m, 0, &mut |e: Event| {
+                got.push(describe(&e));
+                true
+            });
+        }
+        got
+    }
+
+    fn describe(e: &Event) -> (u16, i32, i16, i16, f64) {
+        let h = *e.header();
+        match h.type_ {
+            CLAP_EVENT_NOTE_EXPRESSION => {
+                let x: clap_event_note_expression = e.get();
+                (h.type_ | (x.expression_id as u16) << 8, x.note_id, x.channel, x.key, x.value)
+            }
+            CLAP_EVENT_MIDI => {
+                let m: clap_event_midi = e.get();
+                (h.type_, -1, -1, -1, f64::from(m.data[0]))
+            }
+            _ => {
+                let x: clap_event_note = e.get();
+                (h.type_, x.note_id, x.channel, x.key, x.velocity)
+            }
+        }
+    }
+
+    const fn expr(x: clap_note_expression) -> u16 {
+        CLAP_EVENT_NOTE_EXPRESSION | (x as u16) << 8
+    }
+    const TUNING: u16 = expr(CLAP_NOTE_EXPRESSION_TUNING);
+    const PRESSURE: u16 = expr(CLAP_NOTE_EXPRESSION_PRESSURE);
+    const BRIGHTNESS: u16 = expr(CLAP_NOTE_EXPRESSION_BRIGHTNESS);
+    /// MPE's configuration message: `members` member channels of the lower zone (master channel 1)
+    const LOWER_15: [&[u8]; 3] = [&[0xb0, 101, 0], &[0xb0, 100, 6], &[0xb0, 6, 15]];
+
+    #[test]
+    fn dialects_choose_the_mode() {
+        let (clap, midi, mpe) = (CLAP_NOTE_DIALECT_CLAP, CLAP_NOTE_DIALECT_MIDI, CLAP_NOTE_DIALECT_MIDI_MPE);
+        assert_eq!(Mode::of(None), Mode::Raw);
+        assert_eq!(Mode::of(Some((clap, clap))), CLAP_ONLY);
+        assert_eq!(Mode::of(Some((clap | midi, clap))), Mode::Clap { also_midi: true });
+        assert_eq!(Mode::of(Some((clap | midi, midi))), Mode::Raw);
+        assert_eq!(Mode::of(Some((clap | mpe, mpe))), Mode::Raw);
+        assert_eq!(Mode::of(Some((midi, midi))), Mode::Raw);
+        // A preferred dialect it doesn't support (or MIDI 2.0, which this host doesn't speak): CLAP when it can
+        assert_eq!(Mode::of(Some((clap | CLAP_NOTE_DIALECT_MIDI2, CLAP_NOTE_DIALECT_MIDI2))), CLAP_ONLY);
+        assert_eq!(Mode::of(Some((clap, midi))), CLAP_ONLY);
+    }
+
+    #[test]
+    fn raw_passes_the_bytes() {
+        let mut n = NoteIn::new(Mode::Raw, 48000.0);
+        let got = run(&mut n, &[&[0x90, 60, 100], &[0xe1, 0, 64], &[0xb0, 1, 2]]);
+        assert_eq!(got.iter().map(|e| (e.0, e.4)).collect::<Vec<_>>(), [(CLAP_EVENT_MIDI, 144.0), (CLAP_EVENT_MIDI, 225.0), (CLAP_EVENT_MIDI, 176.0)]);
+    }
+
+    #[test]
+    fn notes_carry_ids_and_their_note_off_the_same() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        let got = run(&mut n, &[&[0x90, 60, 127], &[0x90, 64, 64], &[0x80, 60, 0], &[0x90, 64, 0]]);
+        assert_eq!(got, [
+            (CLAP_EVENT_NOTE_ON, 0, 0, 60, 1.0),
+            (CLAP_EVENT_NOTE_ON, 1, 0, 64, 64.0 / 127.0),
+            (CLAP_EVENT_NOTE_OFF, 0, 0, 60, 0.0),
+            (CLAP_EVENT_NOTE_OFF, 1, 0, 64, 0.0), // a note on of velocity 0 is a note off
+        ]);
+        assert_eq!(n.ids_in_use(), 2, "released ids wait for their NOTE_END");
+    }
+
+    #[test]
+    fn a_key_again_ends_its_old_note_first() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        let got = run(&mut n, &[&[0x90, 60, 100], &[0x90, 60, 100]]);
+        assert_eq!(got.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(CLAP_EVENT_NOTE_ON, 0), (CLAP_EVENT_NOTE_OFF, 0), (CLAP_EVENT_NOTE_ON, 1)]);
+    }
+
+    #[test]
+    fn ids_come_back_by_note_end_or_after_the_hold() {
+        let mut n = NoteIn::new(CLAP_ONLY, 1000.0); // hold: 2000 frames
+        run(&mut n, &[&[0x90, 60, 100], &[0x80, 60, 0], &[0x90, 61, 100], &[0x80, 61, 0]]);
+        assert_eq!(n.ids_in_use(), 2);
+        n.note_end(0);
+        assert_eq!(n.ids_in_use(), 1, "NOTE_END frees a released id");
+        n.note_end(0);
+        n.note_end(-1);
+        n.note_end(9999);
+        assert_eq!(n.ids_in_use(), 1, "a NOTE_END for no id changes nothing");
+        n.end_block(1999, &[]);
+        n.begin_block();
+        assert_eq!(n.ids_in_use(), 1, "still within the hold");
+        n.end_block(1, &[]);
+        n.begin_block();
+        assert_eq!(n.ids_in_use(), 0, "the hold is over");
+        // A NOTE_END while the key is held frees the id at its note off
+        run(&mut n, &[&[0x90, 62, 100]]);
+        let id = n.key_id[0][62];
+        n.note_end(id);
+        assert_eq!(n.ids_in_use(), 1);
+        run(&mut n, &[&[0x80, 62, 0]]);
+        assert_eq!(n.ids_in_use(), 0);
+    }
+
+    #[test]
+    fn note_end_from_the_output_events() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &[&[0x90, 60, 100], &[0x80, 60, 0]]);
+        let mut end = note_event(CLAP_EVENT_NOTE_END, 0, 0, 0, 0, 60, 0.0);
+        end.header_mut().type_ = CLAP_EVENT_NOTE_END;
+        n.end_block(128, &[end]);
+        assert_eq!(n.ids_in_use(), 0);
+    }
+
+    #[test]
+    fn no_free_id_skips_the_note_and_its_note_off() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        for k in 0..NOTE_IDS {
+            run(&mut n, &[&[0x90 | (k / 128) as u8, (k % 128) as u8, 100]]);
+        }
+        let got = run(&mut n, &[&[0x92, 5, 100], &[0x82, 5, 0]]);
+        assert!(got.is_empty(), "{got:?}");
+        assert_eq!(n.skipped, 1);
+        // The next note off of that key (it was skipped) is not dropped again
+        let got = run(&mut n, &[&[0x82, 5, 0]]);
+        assert_eq!(got, [(CLAP_EVENT_NOTE_OFF, -1, 2, 5, 0.0)]);
+    }
+
+    #[test]
+    fn a_full_block_keeps_the_key_held() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &[&[0x90, 60, 100]]);
+        n.midi(0, &[0x80, 60, 0], 0, &mut |_| false);
+        assert_eq!(n.dropped, 1);
+        assert_eq!(run(&mut n, &[&[0x80, 60, 0]]), [(CLAP_EVENT_NOTE_OFF, 0, 0, 60, 0.0)]);
+        // A note on that finds no room gives its id back
+        n.midi(0, &[0x90, 61, 100], 0, &mut |_| false);
+        assert_eq!(n.ids_in_use(), 1, "only the released note 60's id");
+    }
+
+    #[test]
+    fn channel_messages_without_zones() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &[&[0x93, 60, 100]]);
+        let got = run(&mut n, &[&[0xe3, 0, 0x60], &[0xd3, 127], &[0xa3, 60, 64], &[0xb3, 1, 64], &[0xc3, 5]]);
+        assert_eq!(got, [
+            (TUNING, -1, 3, -1, 1.0), // 0x60 << 7: half up, of 2 semitones
+            (PRESSURE, -1, 3, -1, 1.0),
+            (PRESSURE, 0, 3, 60, 64.0 / 127.0), // poly pressure: its key's note
+        ]);
+        assert_eq!(n.unmappable, 2, "a controller and a program change");
+        // RPN 0 sets the channel's own bend range: 12 semitones 50 cents
+        let got = run(&mut n, &[&[0xb3, 101, 0], &[0xb3, 100, 0], &[0xb3, 6, 12], &[0xb3, 38, 50], &[0xe3, 0, 0]]);
+        assert_eq!(got, [(TUNING, -1, 3, -1, -12.5)]);
+        assert_eq!(n.unmappable, 2, "the RPN controllers were read");
+    }
+
+    #[test]
+    fn all_notes_off_and_all_sound_off() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &[&[0x90, 60, 100], &[0x90, 61, 100]]);
+        let got = run(&mut n, &[&[0xb0, 123, 0], &[0xb0, 120, 0]]);
+        assert_eq!(got, [(CLAP_EVENT_NOTE_OFF, -1, 0, -1, 0.0), (CLAP_EVENT_NOTE_CHOKE, -1, 0, -1, 0.0)]);
+        assert!(n.key_id[0].iter().all(|&id| id == NONE));
+        assert_eq!(n.ids_in_use(), 2, "released, waiting for their NOTE_END");
+    }
+
+    #[test]
+    fn also_midi_passes_what_has_no_clap_form() {
+        let mut n = NoteIn::new(Mode::Clap { also_midi: true }, 48000.0);
+        let got = run(&mut n, &[&[0x90, 60, 100], &[0xe0, 0, 64], &[0xb0, 1, 64], &[0xb0, 101, 0]]);
+        assert_eq!(got.iter().map(|e| e.0).collect::<Vec<_>>(), [CLAP_EVENT_NOTE_ON, CLAP_EVENT_MIDI, CLAP_EVENT_MIDI, CLAP_EVENT_MIDI]);
+        // In a zone its expressions are the host's
+        run(&mut n, &LOWER_15);
+        let got = run(&mut n, &[&[0x91, 62, 100], &[0xe1, 0, 0x50]]);
+        assert_eq!(got.iter().map(|e| e.0).collect::<Vec<_>>(), [CLAP_EVENT_NOTE_ON, TUNING]);
+    }
+
+    #[test]
+    fn mpe_member_channels_address_their_note() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        assert!(run(&mut n, &LOWER_15).is_empty());
+        let got = run(&mut n, &[&[0x91, 60, 100], &[0x92, 60, 100], &[0xe1, 0, 0x50], &[0xd2, 127], &[0xb2, 74, 0], &[0xb2, 7, 0]]);
+        assert_eq!(got, [
+            (CLAP_EVENT_NOTE_ON, 0, 1, 60, 100.0 / 127.0),
+            (CLAP_EVENT_NOTE_ON, 1, 2, 60, 100.0 / 127.0),
+            (TUNING, 0, 1, 60, 0.25 * MPE_MEMBER_BEND), // 0x50 << 7: a quarter up, of 48 semitones
+            (PRESSURE, 1, 2, 60, 1.0),
+            (BRIGHTNESS, 1, 2, 60, 0.0),
+        ]);
+        assert_eq!(n.unmappable, 1, "controller 7 on a member channel");
+        // A member channel with no note: the whole channel
+        assert_eq!(run(&mut n, &[&[0xd5, 10]]), [(PRESSURE, -1, 5, -1, 10.0 / 127.0)]);
+    }
+
+    #[test]
+    fn mpe_master_reaches_its_zone_and_later_notes() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &LOWER_15);
+        run(&mut n, &[&[0x91, 60, 100], &[0x92, 64, 100]]);
+        let got = run(&mut n, &[&[0xe0, 0, 0x60]]);
+        assert_eq!(got, [(TUNING, 0, 1, 60, 1.0), (TUNING, 1, 2, 64, 1.0)], "the master's 2 semitones, to each note of the zone");
+        let got = run(&mut n, &[&[0xb0, 74, 127], &[0x93, 67, 100]]);
+        assert_eq!(got, [
+            (BRIGHTNESS, 0, 1, 60, 1.0),
+            (BRIGHTNESS, 1, 2, 64, 1.0),
+            (CLAP_EVENT_NOTE_ON, 2, 3, 67, 100.0 / 127.0),
+            (TUNING, 2, 3, 67, 1.0), // a later note starts with what the master sent
+            (BRIGHTNESS, 2, 3, 67, 1.0),
+        ]);
+        // A new configuration forgets the master's values
+        run(&mut n, &LOWER_15);
+        assert_eq!(run(&mut n, &[&[0x94, 70, 100]]).len(), 1);
+    }
+
+    #[test]
+    fn mpe_bend_ranges_per_zone() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &LOWER_15);
+        // RPN 0 on a member: every member's range; on the master: the master's
+        run(&mut n, &[&[0xb3, 101, 0], &[0xb3, 100, 0], &[0xb3, 6, 24], &[0xb0, 100, 0], &[0xb0, 6, 7]]);
+        run(&mut n, &[&[0x91, 60, 100]]);
+        let got = run(&mut n, &[&[0xe1, 0, 0], &[0xe0, 0, 0]]);
+        assert_eq!(got, [(TUNING, 0, 1, 60, -24.0), (TUNING, 0, 1, 60, -7.0)]);
+    }
+
+    #[test]
+    fn mpe_two_zones_share_the_channels() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        run(&mut n, &[&[0xb0, 101, 0], &[0xb0, 100, 6], &[0xb0, 6, 7], &[0xbf, 101, 0], &[0xbf, 100, 6], &[0xbf, 6, 7]]);
+        assert_eq!((n.zones[0].members, n.zones[1].members), (7, 7));
+        assert_eq!(n.role(7), Some((0, true)));
+        assert_eq!(n.role(8), Some((1, true)));
+        assert_eq!(n.role(15), Some((1, false)));
+        // The upper zone's master reaches the upper zone's notes alone
+        run(&mut n, &[&[0x91, 60, 100], &[0x9e, 60, 100]]);
+        let got = run(&mut n, &[&[0xdf, 127]]);
+        assert_eq!(got, [(PRESSURE, 1, 14, 60, 1.0)]);
+        // The lower zone taking 10 leaves the upper 4; taking 15 ends it
+        run(&mut n, &[&[0xb0, 6, 10]]);
+        assert_eq!((n.zones[0].members, n.zones[1].members), (10, 4));
+        run(&mut n, &[&[0xb0, 6, 15]]);
+        assert_eq!((n.zones[0].members, n.zones[1].members), (15, 0));
+        // Members 0 ends the zone: channel 2 is a plain channel again
+        run(&mut n, &[&[0xb0, 6, 0]]);
+        assert_eq!(n.role(1), None);
+    }
+}

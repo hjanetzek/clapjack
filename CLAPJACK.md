@@ -12,6 +12,19 @@ to it (`rust/`, `src/clap_plugin.h`). The program is AGPL-3.0-or-later once buil
 `#ID` picks a plugin in a file with several (default: its first). Without `-n` the file's name names the JACK
 client. The plugin is made for JACK's sample rate and block length.
 
+**Notes and MPE** (`rust/src/mpe.rs`, after zynthian-omx's CLAP stage, `omx_clap_note_in_ids`): JACK MIDI goes to
+the plugin's first note port in the dialect it prefers. A port that prefers MIDI or MPE (or takes no CLAP notes)
+gets the bytes as they are and reads MPE itself. A port that prefers CLAP notes gets:
+- note on and off as CLAP notes with note ids, from a pool of 256; an id is free again at the plugin's NOTE_END, or
+  2 s after its note off for a plugin that never sends one. A note on with no free id is skipped, with its note off.
+- MPE zones from MPE's configuration message (RPN 6 on channel 1 or 16; both zones), bend ranges from RPN 0 (members
+  48 and master 2 semitones by default; a channel outside the zones 2). In a zone, a member channel's pitch bend,
+  channel pressure and controller 74 are the tuning, pressure and brightness expressions of the note sounding on it;
+  a master's go to every note of its zone, and a note that starts later starts with them.
+- outside the zones, pitch bend and channel pressure as the channel's expressions, poly pressure as its key's;
+  all notes off and all sound off as a note off and a choke of every key. If the port also takes MIDI, what has no
+  CLAP form goes on as MIDI; else it is counted (not reported yet) and dropped.
+
 **Latency:** the plugin's (CLAP's latency extension) is reported to JACK as an LV2 plugin's latency port is: on its
 output ports' capture latency and its input ports' playback latency, once it runs and again when the plugin
 changes it. (jalv's latency callback had set it on the ports it read from, the same direction, so no port
@@ -79,6 +92,9 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build
   from a current Arch desktop) rsynced in. The script stops the kiosk session and starts jack2's dummy backend
   (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
+- `test/test_clap_mpe.py build/jalv PATH/clap-plugins.clap`: free-audio's Synth (CLAP notes alone) plays a channel's
+  bend, an MPE member's bend (48 semitones' range) and a master's bend sent before the note at the right pitch, and
+  still sounds after 400 notes in under a second (NOTE_END frees the ids). `cargo test` covers the rules one by one.
 - `test/test_clap_plugins.py build/jalv PATH/clap-plugins.clap`: with free-audio's example plugins (built from
   https://github.com/free-audio/clap-plugins): DC Offset's output is its parameter, so a SET stamped for a frame in
   the middle of a block must show first at exactly that frame; a ramp, a release; Latency's 0.2 s as its output's
