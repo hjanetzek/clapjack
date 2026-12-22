@@ -10,6 +10,7 @@ use crate::isolated::{run_isolated, watch_parent_pipe, Outcome};
 use crate::library;
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::factory::preset_discovery::*;
+use clap_sys::factory::plugin_factory::CLAP_PLUGIN_FACTORY_ID;
 use clap_sys::timestamp::clap_timestamp;
 use clap_sys::universal_plugin_id::clap_universal_plugin_id;
 use clap_sys::version::clap_version_is_compatible;
@@ -154,9 +155,19 @@ impl Iterator for Walk {
 
 fn preset_factory(entry: &clap_plugin_entry) -> Option<&clap_preset_discovery_factory> {
     let get = entry.get_factory?;
+    // A plugin whose get_factory ignores the id (SpectMorph 0.6.1 returns its plugin factory for every one) has none:
+    // its plugin factory read as a preset discovery factory crashes the host. What it gives for an id no factory has
+    // (or its plugin factory) is not taken.
+    // SAFETY: an initialized entry; the ids NUL-terminated.
+    let (any, plugins) = unsafe { (get(c"org.oscairn.no-such-factory".as_ptr()), get(CLAP_PLUGIN_FACTORY_ID.as_ptr())) };
     [CLAP_PRESET_DISCOVERY_FACTORY_ID, CLAP_PRESET_DISCOVERY_FACTORY_ID_COMPAT].into_iter().find_map(|id| {
         // SAFETY: an initialized entry; a factory lives as long as its library.
-        unsafe { get(id.as_ptr()).cast::<clap_preset_discovery_factory>().as_ref() }
+        let f = unsafe { get(id.as_ptr()) };
+        if f == any || f == plugins {
+            return None;
+        }
+        // SAFETY: as above.
+        unsafe { f.cast::<clap_preset_discovery_factory>().as_ref() }
     })
 }
 
