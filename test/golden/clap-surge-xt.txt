@@ -1665,7 +1665,6 @@ bypass=0
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/DX%20EP.fxp# (DX EP 1)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/Digi%20Harpsi.fxp# (Sawteeth)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/Dirt.fxp# (Dirt)
-#PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/EP%201.fxp# (EP)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/EP%202.fxp# (EP2)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/Experiment.fxp# (Sawteeth)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Keys/House%20Organ.fxp# (House Organ)
@@ -1696,7 +1695,6 @@ bypass=0
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/Cray.fxp# (Cray)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/DNA%20Sequencer.fxp# (DNA Sequencer)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/Digi%20It.fxp# (Digi it)
-#PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/Digi%20Portalead.fxp# (Digi portalead)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/Distortionworks.fxp# (Distortionworks)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/Dome.fxp# (Dome)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Leads/Duck%20and%20Cover.fxp# (Duck and Cover)
@@ -1941,7 +1939,6 @@ bypass=0
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Lo-Fi%20Pluck.fxp# (Lofipluck)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/MW%20Morph.fxp# (MW morph)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Magic%20Music%20Box.fxp# (Magic musicbox)
-#PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Magical%20Guitar.fxp# (Magical Guitar)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Man%20Machine.fxp# (Man machine)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Messy.fxp# (Messy)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Metallic.fxp# (Metallic)
@@ -1974,7 +1971,6 @@ bypass=0
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Simple%20Waveguide.fxp# (Simple Waveguide)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Sinus%20Verby%20Pops.fxp# (Sinus Verby Pops)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Snap.fxp# (Snap)
-#PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Soft%20Space%20Oboe%20Pops.fxp# (Soft Space Oboe Pops)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Soft%20Sync%20Saw.fxp# (Softsyncsaw)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Soift.fxp# (Soift)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Spell.fxp# (Spell)
@@ -1990,7 +1986,6 @@ bypass=0
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Ultra%20Violet.fxp# (Ultra Violet)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/VHS%20Soundtrack.fxp# (VHS Soundtrack)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Wire%20MW.fxp# (Wire MW)
-#PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Wire.fxp# (Wire)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/Woody.fxp# (Woody 1)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Plucks/You%20Fairy.fxp# (You Fairy)
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Polysynths/1804.fxp# (1804)
@@ -2186,6 +2181,7 @@ bypass=0
 #PRS> clap-preset:0:/usr/share/surge-xt/patches_factory/Winds/Tragic%20Winds.fxp# (Tragic winds)
 === set 0 0.25
 === preset clap-preset:0:/usr/share/surge-xt/patches_factory/Basses/Bass%201.fxp#
+#PAR> changed
 #CTR> 0#8095466=0.000000
 #CTR> 25#247329706=1.000000
 #CTR> 26#247329707=0.000000
@@ -3029,6 +3025,7 @@ error: invalid command
 #STA> saved /tmp/jalv-golden-clap-surge-xt-state
 === load state /tmp/jalv-golden-clap-surge-xt-state
 #STA> loaded /tmp/jalv-golden-clap-surge-xt-state
+#PAR> changed
 #CTR> 754#4112972785=0.500000
 === bypass 1
 === bypass 0

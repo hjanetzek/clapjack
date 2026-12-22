@@ -5,7 +5,7 @@
 """clapjack with free-audio's example plugins (https://github.com/free-audio/clap-plugins, built), on a JACK
 server (JACK-Client, numpy).
 
-  python3 test/test_clap_plugins.py build/jalv PATH/TO/clap-plugins.clap
+  python3 test/test_clap_plugins.py build/clapjack PATH/TO/clap-plugins.clap
 
 - DC Offset (com.github.free-audio.clap.dc-offset): its output is its input plus its `offset` parameter, so with
   nothing on its input the output is the parameter's value at each frame. A SET stamped for a JACK frame in the
@@ -211,7 +211,8 @@ check("order port: quit, status 0", meta.quit() == 0, "")
 
 gain = Clapjack("cjgain", "com.github.free-audio.clap.gain")
 gain.cmd("presets")
-listed = [l for l in gain.lines(lambda l: "Boost 6.5" in l, 10.0) if l.startswith("#PRS>")]
+# The list ends with the host-side presets, none here: read until it stops (clapjack lists in URI order)
+listed = [l for l in gain.lines(None, 3.0) if l.startswith("#PRS>")]
 names = sorted(l.rsplit(" (", 1)[1].rstrip(")") for l in listed)
 check("gain: presets lists its built-in ones", names == ["Boost 6.5", "Quiet", "Unity"], listed)
 check("gain: as clap-preset: URIs", all(l.split()[1].startswith("clap-preset:") for l in listed), listed)

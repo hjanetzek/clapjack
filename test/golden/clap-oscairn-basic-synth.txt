@@ -31,11 +31,11 @@
 bypass=0
 === monitors
 === presets
-#PRS> clap-preset:1:#warm (Warm)
 #PRS> clap-preset:1:#bright (Bright)
-#PRS> clap-preset:1:#pressure-swell (Pressure swell)
 #PRS> clap-preset:1:#detuned-saws (Detuned saws)
+#PRS> clap-preset:1:#pressure-swell (Pressure swell)
 #PRS> clap-preset:1:#square-vibrato (Square vibrato)
+#PRS> clap-preset:1:#warm (Warm)
 === set 0 0.25
 === 1=0.5
 === controls

@@ -99,6 +99,24 @@ clapjack_audio_port_name(const ClapjackPlugin* plugin, bool input, uint32_t port
 uint32_t
 clapjack_latency(const ClapjackPlugin* plugin);
 
+/// clapjack's command-line modes (--scan, --describe, the scan's helper): the exit status, or -1 when argv
+/// asks for none (run a plugin)
+int
+clapjack_tool(int argc, const char* const* argv);
+
+/// The plugin's parameters now (clapjack_param_json's; they change when clapjack_params_changed says so)
+uint32_t
+clapjack_param_list_count(const ClapjackPlugin* plugin);
+
+/// Parameter index as one line of JSON into out (size bytes, cut to fit, NUL-terminated): its length
+/// without the NUL, 0 for none
+size_t
+clapjack_param_json(const ClapjackPlugin* plugin, uint32_t index, char* out, size_t size);
+
+/// Whether the parameters' description changed since the plugin was loaded or this last said so
+bool
+clapjack_params_changed(const ClapjackPlugin* plugin);
+
 /// Note ports of a direction (notes and MIDI)
 uint32_t
 clapjack_note_ports(const ClapjackPlugin* plugin, bool input);

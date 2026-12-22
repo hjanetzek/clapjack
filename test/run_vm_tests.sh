@@ -7,7 +7,7 @@
 #
 #   test/run_vm_tests.sh [CLAP_PLUGINS_BUNDLE]   (OSCAIRN_PLUGINS: a build's plugins/, for the golden test's)
 #
-# Run from the built tree (build/jalv). CLAP_PLUGINS_BUNDLE: free-audio/clap-plugins' clap-plugins.clap, for
+# Run from the built tree (build/clapjack). CLAP_PLUGINS_BUNDLE: free-audio/clap-plugins' clap-plugins.clap, for
 # test_clap_plugins.py (skipped without it, said so). PY: the Python with JACK-Client and numpy
 # (default ~/zyntest-venv/bin/python).
 
@@ -49,19 +49,20 @@ run() {
     fi
 }
 
-run clap_e2e test/test_clap_e2e.py build/jalv
-run clap_protocol test/test_clap_protocol.py build/jalv
-run clap_automation test/test_clap_automation.py build/jalv
+run clap_e2e test/test_clap_e2e.py build/clapjack
+run clap_protocol test/test_clap_protocol.py build/clapjack
+run clap_automation test/test_clap_automation.py build/clapjack
+run clap_tool test/test_clap_tool.py build/clapjack
 if [ -n "$bundle" ]; then
-    run clap_plugins test/test_clap_plugins.py build/jalv "$bundle"
-    run clap_mpe test/test_clap_mpe.py build/jalv "$bundle"
+    run clap_plugins test/test_clap_plugins.py build/clapjack "$bundle"
+    run clap_mpe test/test_clap_mpe.py build/clapjack "$bundle"
 else
     echo "clap_plugins: not run (no clap-plugins.clap given)"
 fi
-run lv2_golden test/test_protocol_golden.py --jalv build/jalv
-run lv2_locale test/test_locale_e2e.py build/jalv
-run lv2_bypass test/test_bypass_e2e.py build/jalv
-run lv2_automation test/test_automation_e2e.py --jalv build/jalv --server jack2-dummy --repeat 3
+run lv2_golden test/test_protocol_golden.py --jalv build/clapjack
+run lv2_locale test/test_locale_e2e.py build/clapjack
+run lv2_bypass test/test_bypass_e2e.py build/clapjack
+run lv2_automation test/test_automation_e2e.py --jalv build/clapjack --server jack2-dummy --repeat 3
 
 rm -rf "$links"
 exit $failed

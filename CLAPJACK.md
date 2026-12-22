@@ -5,9 +5,12 @@ zynthian's CLAP engine can mirror its jalv engine. LV2 plugins run as before; a 
 through Oscairn's CLAP host (`third_party/oscairn`, imported by `tools/import-oscairn.sh`) and clapjack's C interface
 to it (`rust/`, `src/clap_plugin.h`). The program is AGPL-3.0-or-later once built with it.
 
+Everything it installs is named `clapjack` (the program, the JACK internal client `lib/jack/clapjack.so`, the GUI
+programs, man pages, icons), so its package installs next to zynthian-jalv's; zynthian keeps jalv for LV2.
+
 ## Running a CLAP plugin
 
-    jalv -n NAME PATH.clap[#ID]
+    clapjack -n NAME PATH.clap[#ID]
 
 `#ID` picks a plugin in a file with several (default: its first). Without `-n` the file's name names the JACK
 client. The plugin is made for JACK's sample rate and block length.
@@ -28,7 +31,7 @@ gets the bytes as they are and reads MPE itself. A port that prefers CLAP notes 
 **Latency:** the plugin's (CLAP's latency extension) is reported to JACK as an LV2 plugin's latency port is: on its
 output ports' capture latency and its input ports' playback latency, once it runs and again when the plugin
 changes it. (jalv's latency callback had set it on the ports it read from, the same direction, so no port
-downstream saw it; fixed here for LV2 as well.)
+downstream saw it; fixed for LV2 as well, here and in jalv `ease-1.10`.)
 
 **Options:** `-n`, `-b`, `-p`, `--automation-fd/-shm`, `--automation-order` (the order port) and `--jack-metadata`
 (each port's order and pretty name, from the plugin's port name) work as for LV2. `-B` (LV2 bundles) and `-D`
@@ -38,6 +41,42 @@ as jalv's console does.
 **Ports:** one JACK audio port per channel of its audio ports (`in_1`, `in_2`, …, `out_1`, `out_2`, …; the soft
 bypass pairs them as for LV2), `midi_in` and `midi_out` where it has note ports. MIDI in and out are short messages
 at their frames (no SysEx yet). The transport is JACK's (bars and beats where JACK has them).
+
+## For a host: the plugin list and the parameters
+
+Without a plugin or JACK, one JSON object per line on stdout; zynthian's CLAP engine writes its caches from them
+(clapjack keeps none):
+
+- **`clapjack --scan [PATH ...]`** lists every CLAP plugin under the paths (files or folders; default: `CLAP_PATH`'s,
+  `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap`, Oscairn's `/opt/kick/plugins/clap`). Each library is inspected by a child process of its own (this
+  program, as Oscairn's scan helper: `--worker`/`--presets FILE`, internal) with a 20 s timeout, so one that crashes
+  or hangs is only its own error line. Exit status 0. A plugin's line:
+
+      {"id":"studio.kx.distrho.Kars","name":"Kars","vendor":"…","version":"…","description":"…",
+       "features":["instrument","synthesizer"],"type":"MIDI Synth","category":"Synth",
+       "path":"/usr/lib/clap/Kars.clap","mtime":1775747825,"size":2021128,"presets":false}
+
+  `type` and `category` are zynthian's (zynthian_lv2.py's EngineType and engine_categories) from the CLAP features:
+  `instrument` → MIDI Synth (`sampler`, `drum`/`drum-machine`, `piano`, `organ`, `synthesizer` → Sampler,
+  Percussion, Piano, Organ, Synth), `audio-effect` or `analyzer` → Audio Effect (Analyzer, Delay, Reverb,
+  Distortion, Dynamics, Filter & EQ, Modulation, Pitch, Spatial by sub-feature), `note-effect`/`note-detector` →
+  MIDI Tool; else Other. `mtime` (seconds) and `size` are the file's, for a cache stamp. `presets`: the library
+  offers CLAP preset discovery. A library that fails: `{"error":"…","path":"…"}`.
+- **`clapjack --describe PATH.clap#ID`** loads the plugin (48 kHz, no JACK) and prints
+  `{"plugin":ID,"name":…,"params":N}`, then a line per parameter, in the plugin's order:
+
+      {"index":0,"id":0,"name":"Sustain","module":"sustain","min":0,"max":1,"default":0,"stepped":true,
+       "enum":false,"toggle":true,"readonly":false,"hidden":false,"automatable":true,"bypass":false,
+       "periodic":false,"modulatable":false,"per_note":false,"labels":[{"value":0,"label":"0.000000"},…]}
+
+  `index` is the protocol's control index, `id` its symbol (decimal). `module` is CLAP's module path (`/A Filters/`
+  in Surge XT), for pages. `toggle`: stepped from 0 to 1. `labels`: the plugin's text for each value of a stepped
+  parameter of at most 128 values (empty otherwise). `readonly` parameters are monitors; `hidden` ones are meant to
+  be left out. A plugin's own prints to stdout go to stderr. A failure: an error line, exit status 1.
+- **`params`** (a command of the running process): a `#PAR> {…}` line per parameter, the same JSON as `--describe`.
+  When the plugin rescans its parameters' description, clapjack prints `#PAR> changed`; `params` then gives the new
+  one, but the controls (`#CTR>`, `set`) stay the ones it loaded until it runs again. CLAP has no declaration that a
+  plugin may do this: any plugin can.
 
 ## The protocol, where it differs from LV2
 
@@ -93,22 +132,25 @@ plugin's own window (`ui`), SysEx, block lengths beyond the one the plugin was m
 
 With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy:
 
-- `test/test_clap_e2e.py build/jalv [PLUGIN.clap ...]`: Kars, OneTrick KEYS and OB-Xf (Arch: dpf-plugins-clap,
+- `test/test_clap_e2e.py build/clapjack [PLUGIN.clap ...]`: Kars, OneTrick KEYS and OB-Xf (Arch: dpf-plugins-clap,
   ot-keys-clap, ob-xf-clap) load, show their ports, sound a note, stop after its release, quit with 0.
-- `test/test_clap_protocol.py build/jalv`: the protocol above with Kars.
-- `test/test_clap_automation.py build/jalv`: timed automation of Kars's volume on a held note (`at`, `ramp`,
+- `test/test_clap_protocol.py build/clapjack`: the protocol above with Kars.
+- `test/test_clap_automation.py build/clapjack`: timed automation of Kars's volume on a held note (`at`, `ramp`,
   `release`, no echoes, `automation stats`); levels compared as ratios, since Kars's note decays.
 - `test/run_vm_tests.sh [PATH/clap-plugins.clap]`: all of them (the CLAP and the LV2 end-to-end tests) in a test VM,
   not on a desktop's audio server: zynthian-ui's `tools/vm_new.sh --owner WHO --purpose WHY NAME` (Arch), there
   `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build
   from a current Arch desktop) rsynced in. The script stops the kiosk session and starts jack2's dummy backend
   (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
-- `test/test_protocol_golden.py --jalv build/jalv`: also the CLAP plugins above (`clap-*` cases; Oscairn's with
+- `test/test_protocol_golden.py --jalv build/clapjack`: also the CLAP plugins above (`clap-*` cases; Oscairn's with
   `OSCAIRN_PLUGINS=BUILD/plugins`), the LV2 cases' commands on parameters, presets and states.
-- `test/test_clap_mpe.py build/jalv PATH/clap-plugins.clap`: free-audio's Synth (CLAP notes alone) plays a channel's
+- `test/test_clap_tool.py build/clapjack`: `--scan` with Kars, a text file and a library that crashes in its entry
+  (built with cc: each an error line, the rest listed), `--describe` of Kars and OB-Xf (which logs to stdout), a
+  missing plugin, `params` against `--describe`.
+- `test/test_clap_mpe.py build/clapjack PATH/clap-plugins.clap`: free-audio's Synth (CLAP notes alone) plays a channel's
   bend, an MPE member's bend (48 semitones' range) and a master's bend sent before the note at the right pitch, and
   still sounds after 400 notes in under a second (NOTE_END frees the ids). `cargo test` covers the rules one by one.
-- `test/test_clap_plugins.py build/jalv PATH/clap-plugins.clap`: with free-audio's example plugins (built from
+- `test/test_clap_plugins.py build/clapjack PATH/clap-plugins.clap`: with free-audio's example plugins (built from
   https://github.com/free-audio/clap-plugins): DC Offset's output is its parameter, so a SET stamped for a frame in
   the middle of a block must show first at exactly that frame; a ramp, a release; Latency's 0.2 s as its output's
   capture latency in JACK; the order port and the ports' JACK metadata; Gain's built-in presets listed as

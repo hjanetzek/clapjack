@@ -8,6 +8,8 @@
 #include "types.h"
 #include "zynthian.h"
 
+#include "clap_plugin.h"
+
 #include <zix/sem.h>
 
 #include <signal.h>
@@ -50,6 +52,12 @@ main(int argc, char** argv)
   // zynthian: numbers in the C locale in this thread, whatever plugins do to
   // the process locale
   zyn_use_c_numeric_locale();
+
+  // clapjack: --scan, --describe and the scan's helper run without a plugin or JACK
+  const int tool = clapjack_tool(argc, (const char* const*)argv);
+  if (tool >= 0) {
+    return tool;
+  }
 
   Jalv jalv = {.backend = jalv_backend_allocate()};
   jalv_init(&jalv, argc, argv);

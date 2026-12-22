@@ -339,6 +339,13 @@ jalv_clap_update(Jalv* const jalv)
     jalv_backend_recompute_latencies(jalv->backend);
   }
 
+  // The plugin rescanned its parameters' description: the host is told (#PAR> changed; params gives the new
+  // one). The controls stay those clapjack loaded until it runs again.
+  if (clapjack_params_changed(clap->plugin)) {
+    fprintf(stdout, "#PAR> changed\n");
+    fflush(stdout);
+  }
+
   // What the plugin reported, then what changed otherwise (a preset or state load): a #CTR> line each, and
   // none for a value the host set itself (the control has it already)
   uint32_t id    = 0U;
@@ -389,6 +396,19 @@ preset_bases(void)
   char* const       bases = (char*)calloc(1U, len);
   snprintf(bases, len, "%s%s%s", here, extra ? ":" : "", extra ? extra : "");
   return bases;
+}
+
+void
+jalv_clap_print_params(Jalv* const jalv)
+{
+  static char    line[1U << 16U];
+  const uint32_t n = clapjack_param_list_count(jalv->process.clap->plugin);
+  for (uint32_t i = 0U; i < n; ++i) {
+    if (clapjack_param_json(jalv->process.clap->plugin, i, line, sizeof(line)) > 0U) {
+      fprintf(stdout, "#PAR> %s\n", line);
+    }
+  }
+  fflush(stdout);
 }
 
 void

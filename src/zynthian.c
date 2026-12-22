@@ -594,6 +594,8 @@ zyn_process_command(Jalv* const jalv, const char* const line)
     zyn_print_controls(jalv, true, false);
   } else if (!strcmp(line, "monitors")) {
     zyn_print_controls(jalv, false, true);
+  } else if (jalv->process.clap && !strcmp(line, "params")) {
+    jalv_clap_print_params(jalv);
   } else if (!strcmp(line, "presets")) {
     if (jalv->process.clap) {
       jalv_clap_print_presets(jalv);

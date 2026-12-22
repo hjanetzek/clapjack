@@ -67,6 +67,10 @@ jalv_clap_value(const Jalv* jalv, const void* control);
 void
 jalv_clap_set(Jalv* jalv, const void* control, double value);
 
+/// "params": a #PAR> line per parameter, its JSON description (as clapjack --describe gives it)
+void
+jalv_clap_print_params(Jalv* jalv);
+
 /// "presets": a #PRS> line per preset (the plugin's own, then the host-side ones under PWD and
 /// CLAPJACK_PRESET_PATH)
 void

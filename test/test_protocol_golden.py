@@ -209,6 +209,8 @@ def main():
     failed = 0
     shutil.rmtree(GROW_STATE, ignore_errors=True)
     shutil.rmtree(STATE_DIR, ignore_errors=True)
+    for case in CASES:  # the CLAP cases' state directories (clap_case)
+        shutil.rmtree(f"/tmp/jalv-golden-{case[0]}-state", ignore_errors=True)
     for name, uri, jalv_args, commands, *opts in CASES:
         if not plugin_installed(uri):
             print(f"skip {name}: {uri} not installed")
@@ -250,6 +252,8 @@ def main():
                 golden.splitlines(True), output.splitlines(True), "golden", "output"))
     shutil.rmtree(GROW_STATE, ignore_errors=True)
     shutil.rmtree(STATE_DIR, ignore_errors=True)
+    for case in CASES:  # the CLAP cases' state directories (clap_case)
+        shutil.rmtree(f"/tmp/jalv-golden-{case[0]}-state", ignore_errors=True)
     print("PASS" if not failed else f"FAIL ({failed})")
     return 1 if failed else 0
 
