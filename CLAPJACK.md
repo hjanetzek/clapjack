@@ -64,6 +64,10 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
 - `test/test_clap_protocol.py build/jalv`: the protocol above with Kars.
 - `test/test_clap_automation.py build/jalv`: timed automation of Kars's volume on a held note (`at`, `ramp`,
   `release`, no echoes, `automation stats`); levels compared as ratios, since Kars's note decays.
+- `test/test_clap_plugins.py build/jalv PATH/clap-plugins.clap`: with free-audio's example plugins (built from
+  https://github.com/free-audio/clap-plugins): DC Offset's output is its parameter, so a SET stamped for a frame in
+  the middle of a block must show first at exactly that frame; a ramp, a release; Gain's built-in presets listed as
+  clap-preset: URIs and loaded.
 - `cargo test` in `rust/`: the C interface, presets and states on disk, and real plugins played on an audio thread
   (`rust/tests/play.rs`; `CLAPJACK_TEST_PLUGINS` to name others).
 
