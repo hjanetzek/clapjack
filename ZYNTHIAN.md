@@ -83,4 +83,5 @@ zynthian can pass `-b BYTES`.
 `meson test` (with `-Dtests=enabled`): symap, the tpi ring and time mapping. By hand, with a JACK
 server (`LV2_PATH=build/test` for the test plugins): test_protocol_golden.py (`--gtk` for
 jalv.gtk3), test_automation_e2e.py, test_concurrent_close_e2e.py, test_bypass_e2e.py,
-test_bypass_events_e2e.py, test_locale_e2e.py (de_DE.UTF-8), measure_command_block.py.
+test_bypass_events_e2e.py, test_locale_e2e.py (de_DE.UTF-8), test_latency_e2e.py (x42-plugins' dpl:
+the plugin's latency on its outputs' capture and its inputs' playback latency), measure_command_block.py.

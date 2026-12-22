@@ -557,10 +557,13 @@ latency_cb(const jack_latency_callback_mode_t mode, void* const data)
   range.min += proc->plugin_latency;
   range.max += proc->plugin_latency;
 
-  // Tell Jack about it
+  // Tell Jack about it: on the ports of the other direction (capture latency: the
+  // outputs', from the inputs'; playback latency: the inputs', from the outputs'), as
+  // JACK's latency callback asks. Set on the same ports, the plugin's latency never
+  // reached the ports downstream of it.
   for (uint32_t p = 0; p < proc->num_ports; ++p) {
     const JalvProcessPort* const port = &proc->ports[p];
-    if (port->sys_port && port->flow == flow) {
+    if (port->sys_port && port->flow != flow && port->flow != FLOW_UNKNOWN) {
       jack_port_set_latency_range(port->sys_port, mode, &range);
     }
   }
