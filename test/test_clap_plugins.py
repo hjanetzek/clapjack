@@ -73,12 +73,16 @@ class Clapjack:
 
 c = jack.Client("cjplug", no_start_server=True)
 rec = c.inports.register("rec")
+# DC Offset returns CLAP_PROCESS_SLEEP, and a host lets a sleeping plugin with silent inputs sleep (its output silence)
+# until the next event: a constant far below the checks' resolution on its inputs keeps it awake (0.5 + 1e-20 is 0.5)
+awake = c.outports.register("awake")
 lock = threading.Lock()
 blocks = []  # (frame time of the block's first frame, samples)
 
 
 @c.set_process_callback
 def process(n):
+    awake.get_array().fill(1e-20)
     with lock:
         blocks.append((c.last_frame_time, rec.get_array().copy()))
 
@@ -91,6 +95,7 @@ for _ in range(20):
         break
     time.sleep(0.05)
 c.connect(f"{dc.name}:out_1", "cjplug:rec")
+c.connect("cjplug:awake", f"{dc.name}:in_1")
 time.sleep(0.3)
 
 

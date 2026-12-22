@@ -74,6 +74,11 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
 - `test/test_clap_protocol.py build/jalv`: the protocol above with Kars.
 - `test/test_clap_automation.py build/jalv`: timed automation of Kars's volume on a held note (`at`, `ramp`,
   `release`, no echoes, `automation stats`); levels compared as ratios, since Kars's note decays.
+- `test/run_vm_tests.sh [PATH/clap-plugins.clap]`: all of them (the CLAP and the LV2 end-to-end tests) in a test VM,
+  not on a desktop's audio server: zynthian-ui's `tools/vm_new.sh --owner WHO --purpose WHY NAME` (Arch), there
+  `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build
+  from a current Arch desktop) rsynced in. The script stops the kiosk session and starts jack2's dummy backend
+  (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
 - `test/test_clap_plugins.py build/jalv PATH/clap-plugins.clap`: with free-audio's example plugins (built from
   https://github.com/free-audio/clap-plugins): DC Offset's output is its parameter, so a SET stamped for a frame in
   the middle of a block must show first at exactly that frame; a ramp, a release; Latency's 0.2 s as its output's

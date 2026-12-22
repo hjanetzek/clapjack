@@ -1,0 +1,60 @@
+#!/bin/bash
+# Copyright 2026 Hannes Janetzek
+# SPDX-License-Identifier: ISC
+#
+# clapjack's JACK tests in a test VM (zynthian-ui's tools/vm_new.sh, Arch): a private jack2 with the dummy
+# backend (/opt/jack, the kiosk session stopped), then the CLAP and the LV2 end-to-end tests.
+#
+#   test/run_vm_tests.sh [CLAP_PLUGINS_BUNDLE]
+#
+# Run from the built tree (build/jalv). CLAP_PLUGINS_BUNDLE: free-audio/clap-plugins' clap-plugins.clap, for
+# test_clap_plugins.py (skipped without it, said so). PY: the Python with JACK-Client and numpy
+# (default ~/zyntest-venv/bin/python).
+
+set -u
+bundle=${1:-}
+py=${PY:-$HOME/zyntest-venv/bin/python}
+
+# The kiosk session's PipeWire off, jack2's libjack first, jackd with the dummy backend
+systemctl is-active -q greetd && sudo systemctl stop greetd
+# shellcheck disable=SC1091
+. /opt/jack/env.sh
+if ! pgrep -x jackd > /dev/null; then
+    setsid jackd -d dummy -r 48000 -p 256 > /tmp/jackd.log 2>&1 < /dev/null &
+    sleep 2
+fi
+
+# LV2_PATH: links to the test bundles only (lilv crashes on meson's *.p directories in build/test)
+links=$(mktemp -d)
+ln -s "$PWD"/build/test/*.lv2 "$links"/
+export LV2_PATH="$links:/usr/lib/lv2"
+
+failed=0
+run() {
+    local name=$1
+    shift
+    local out
+    out=$(timeout 900 "$py" "$@" 2>&1)
+    local rc=$?
+    echo "$name: $(echo "$out" | tail -1)"
+    if [ $rc -ne 0 ]; then
+        echo "$out" | grep -E "^FAIL" | sed 's/^/    /'
+        failed=1
+    fi
+}
+
+run clap_e2e test/test_clap_e2e.py build/jalv
+run clap_protocol test/test_clap_protocol.py build/jalv
+run clap_automation test/test_clap_automation.py build/jalv
+if [ -n "$bundle" ]; then
+    run clap_plugins test/test_clap_plugins.py build/jalv "$bundle"
+else
+    echo "clap_plugins: not run (no clap-plugins.clap given)"
+fi
+run lv2_golden test/test_protocol_golden.py --jalv build/jalv
+run lv2_locale test/test_locale_e2e.py build/jalv
+run lv2_bypass test/test_bypass_e2e.py build/jalv
+run lv2_automation test/test_automation_e2e.py --jalv build/jalv --server jack2-dummy --repeat 3
+
+rm -rf "$links"
+exit $failed
