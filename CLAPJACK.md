@@ -79,7 +79,9 @@ Without a plugin or JACK, one JSON object per line on stdout; zynthian's CLAP en
 (clapjack keeps none):
 
 - **`clapjack --scan [PATH ...]`** lists every CLAP plugin under the paths (files or folders; default: `CLAP_PATH`'s,
-  `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap`, Oscairn's `/opt/kick/plugins/clap`). Each library is inspected by a child process of its own (this
+  `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap`, Oscairn's `/opt/kick/plugins/clap`). A bundle folder
+  (`NAME.clap/Contents/<arch>-linux/NAME.clap`, as Firefly Synth ships its CLAP; `patches/0007`) is one library,
+  its path the folder's; a plugin loads by that path too. Each library is inspected by a child process of its own (this
   program, as Oscairn's scan helper: `--worker`/`--presets FILE`, internal) with a 20 s timeout, so one that crashes
   or hangs is only its own error line. Exit status 0. A plugin's line:
 
@@ -180,8 +182,7 @@ properties, with their rules:
 
 Not yet: TPI_MOD as CLAP modulation, CLAP's state-context for presets, the plugin's own window (`ui`), SysEx, block
 lengths beyond the one the plugin was made for, a pool that grows with the plugin's load (helpers are fixed by
-`--threads`), a plugin bundle folder (`NAME.clap/Contents/x86_64-linux/NAME.clap`, as Firefly Synth ships): give the
-binary inside it.
+`--threads`).
 
 ## Tests
 
@@ -199,7 +200,7 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
 - `test/test_protocol_golden.py --jalv build/clapjack`: also the CLAP plugins above (`clap-*` cases; Oscairn's with
   `OSCAIRN_PLUGINS=BUILD/plugins`), the LV2 cases' commands on parameters, presets and states.
-- `test/test_clap_threads.py build/clapjack`: Firefly Synth (CLAPJACK_POOL_PLUGIN, else `~/.clap`'s; skipped
+- `test/test_clap_threads.py build/clapjack`: Firefly Synth (CLAPJACK_POOL_PLUGIN, else `/usr/lib/clap`'s or `~/.clap`'s; skipped
   without it) with a chord: no pool without `--threads`; with 3 helpers its tasks run on them, none refused, no
   error, and a block takes less than 0.7 of the serial one. It loads at all only with `patches/0006` (null buffer
   lists for a plugin without audio inputs).

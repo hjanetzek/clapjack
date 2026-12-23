@@ -5,6 +5,8 @@
 """Test of clapjack's plugin list and parameter description (rust/src/tool.rs, CLAPJACK.md "For a host"), what
 zynthian's CLAP engine builds its caches from:
 
+- `clapjack --scan DIR`: a bundle folder (NAME.clap/Contents/<arch>-linux/NAME.clap, as Firefly Synth ships) is
+  listed and described by the folder's path;
 - `clapjack --scan DIR`: a JSON line per plugin with its id, name, vendor, features, zynthian's type and category,
   path, mtime and size; a library that isn't one, and one that crashes in its entry (built here with cc), each an
   error line, the others still listed (each library is inspected by a child process).
@@ -97,6 +99,19 @@ try:
     check("scan: the crashing library is an error line", "crash.clap" in errors, errors)
     check("scan: the text file is an error line", "not-a-plugin.clap" in errors, errors)
     check("scan: only Kars listed", [p["id"] for p in plugins] == ["studio.kx.distrho.Kars"], [p["id"] for p in plugins])
+
+    # A bundle folder, as Firefly Synth ships its CLAP on Linux (patches/0007): its binary in Contents/<arch>-linux/
+    bundles = os.path.join(work, "bundles")
+    inside = os.path.join(bundles, "KarsBundle.clap", "Contents", f"{os.uname().machine}-linux")
+    os.makedirs(inside)
+    shutil.copy(f"{clap_dir}/Kars.clap", os.path.join(inside, "KarsBundle.clap"))
+    scan = subprocess.run([clapjack, "--scan", bundles], capture_output=True, text=True, timeout=120)
+    rows = [r for r in lines(scan.stdout) if isinstance(r, dict)]
+    check("scan: a bundle folder's plugin, with the folder as its path",
+          [(r.get("id"), os.path.basename(r.get("path", ""))) for r in rows] == [("studio.kx.distrho.Kars", "KarsBundle.clap")], rows)
+    d = subprocess.run([clapjack, "--describe", os.path.join(bundles, "KarsBundle.clap") + "#studio.kx.distrho.Kars"],
+                       capture_output=True, text=True, timeout=60)
+    check("describe: a plugin by its bundle folder", d.returncode == 0 and '"plugin":"studio.kx.distrho.Kars"' in d.stdout, d.stdout[:200])
 
     # --- describe --------------------------------------------------------------------------------------------
     d = subprocess.run([clapjack, "--describe", KARS], capture_output=True, text=True, timeout=60)

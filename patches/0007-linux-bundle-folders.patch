@@ -1,0 +1,41 @@
+A Linux CLAP bundle folder: its binary in Contents/<arch>-<os>/
+
+Some plugins ship their CLAP in VST3's bundle layout on Linux too: Firefly
+Synth's firefly_synth_1.clap is a folder, its binary in
+Contents/x86_64-linux/firefly_synth_1.clap. The scan listed the folder (a
+folder named .clap is a bundle, not entered) and library::open failed on
+it ("Cannot load a compatible native CLAP binary"). executable() finds
+the binary there now, as it does in Contents/MacOS/ on macOS.
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/library.rs b/third_party/oscairn/core/clap-host/rust/src/library.rs
+index 6c24181..a968c10 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/library.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/library.rs
+@@ -85,8 +85,26 @@ unsafe impl Send for Library {}
+ // SAFETY: as Send.
+ unsafe impl Sync for Library {}
+ 
+-/// A macOS bundle's binary: Contents/MacOS/<its stem>, else the first file there.
++/// A bundle's binary: on macOS Contents/MacOS/<its stem>; elsewhere Contents/<arch>-<os>/<its stem>.clap (VST3's
++/// layout, which Firefly Synth ships its CLAP in: Contents/x86_64-linux/), or <its stem> there; else the first file
++/// there. A file is its own binary.
+ fn executable(path: &Path) -> PathBuf {
++    if !cfg!(target_os = "macos") && path.is_dir() {
++        let directory = path.join("Contents").join(format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS));
++        let stem = path.file_stem().unwrap_or_default();
++        for name in [path.file_name().unwrap_or_default(), stem] {
++            if directory.join(name).is_file() {
++                return directory.join(name);
++            }
++        }
++        if let Ok(entries) = std::fs::read_dir(&directory) {
++            for entry in entries.flatten() {
++                if entry.path().is_file() {
++                    return entry.path();
++                }
++            }
++        }
++    }
+     if cfg!(target_os = "macos") && path.is_dir() {
+         let directory = path.join("Contents/MacOS");
+         let conventional = directory.join(path.file_stem().unwrap_or_default());

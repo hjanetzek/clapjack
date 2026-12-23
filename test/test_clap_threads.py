@@ -4,7 +4,7 @@
 
 """End-to-end test of CLAP's thread-pool (rust/src/pool.rs, patches/0005; CLAPJACK.md "Threads") with a plugin that
 splits its voices into tasks: Firefly Synth (https://github.com/sjoerdvankreel/firefly-synth, AUR firefly-synth-git;
-its .clap is the binary inside its bundle, Contents/x86_64-linux/). It also loads at all only with patches/0006 (it
+its .clap is a bundle folder, loaded by patches/0007). It also loads at all only with patches/0006 (it
 has no audio inputs and read the dangling pointer Oscairn gave for them).
 
 A 16-note chord, played again every 0.2 s (its patch decays to silence under held keys), measured over 3 s by the
@@ -13,7 +13,7 @@ A 16-note chord, played again every 0.2 s (its patch decays to silence under hel
 - with --threads 3 its tasks run on the helpers (some on them, none refused real-time scheduling, no process error),
   and a block takes clearly less than without (less than 0.7 of it; 3x measured in the test VM).
 
-Needs a JACK server. The plugin: CLAPJACK_POOL_PLUGIN=PATH#ID (default: ~/.clap/firefly_synth_1.clap's); skipped,
+Needs a JACK server. The plugin: CLAPJACK_POOL_PLUGIN=PATH#ID (default: Firefly Synth in /usr/lib/clap or ~/.clap); skipped,
 said so, without it.
 
   python3 test/test_clap_threads.py build/clapjack
@@ -21,8 +21,10 @@ said so, without it.
 
 import jack, os, subprocess, sys, threading, time
 
-FIREFLY = os.path.expanduser("~/.clap/firefly_synth_1.clap/Contents/x86_64-linux/firefly_synth_1.clap"
-                             "#io.github.sjoerdvankreel.firefly_synth56AFFFF7565F48348C4359D5E6C856A4")
+# Its bundle folder (patches/0007), installed (AUR firefly-synth-git) or in ~/.clap
+FIREFLY_ID = "#io.github.sjoerdvankreel.firefly_synth56AFFFF7565F48348C4359D5E6C856A4"
+FIREFLY = next((p for p in ("/usr/lib/clap/firefly_synth_1.clap", os.path.expanduser("~/.clap/firefly_synth_1.clap"))
+                if os.path.exists(p)), "/usr/lib/clap/firefly_synth_1.clap") + FIREFLY_ID
 clapjack = sys.argv[1]
 plugin = os.environ.get("CLAPJACK_POOL_PLUGIN", FIREFLY)
 failures = 0
