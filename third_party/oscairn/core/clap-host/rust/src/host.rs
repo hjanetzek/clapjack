@@ -3175,8 +3175,10 @@ unsafe fn render(
             steady_time: s.steady_time.get(),
             frames_count: n,
             transport: null(),
-            audio_inputs: s.input_buffers.with(|b| b.as_ptr()),
-            audio_outputs: s.output_buffers.with(|b| b.as_mut_ptr()),
+            // Null for none, not an empty Vec's dangling pointer: a plugin may test the pointer, not the count (Firefly
+            // Synth read the buffer at 0x8)
+            audio_inputs: s.input_buffers.with(|b| if b.is_empty() { std::ptr::null() } else { b.as_ptr() }),
+            audio_outputs: s.output_buffers.with(|b| if b.is_empty() { std::ptr::null_mut() } else { b.as_mut_ptr() }),
             audio_inputs_count: s.input_buffers.with(|b| b.len()) as u32,
             audio_outputs_count: s.output_buffers.with(|b| b.len()) as u32,
             in_events: &in_events,

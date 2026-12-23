@@ -1,0 +1,24 @@
+process(): null audio buffer lists when there are none
+
+A plugin without audio inputs (or outputs) got the pointer of an empty Vec,
+Rust's aligned dangling one (0x8), with a count of 0. Firefly Synth tests
+the pointer, not the count, read through it and crashed at its first
+block. Null now, as hosts commonly pass.
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
+index 84d1f5b..0d83bad 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/host.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
+@@ -3175,8 +3175,10 @@ unsafe fn render(
+             steady_time: s.steady_time.get(),
+             frames_count: n,
+             transport: null(),
+-            audio_inputs: s.input_buffers.with(|b| b.as_ptr()),
+-            audio_outputs: s.output_buffers.with(|b| b.as_mut_ptr()),
++            // Null for none, not an empty Vec's dangling pointer: a plugin may test the pointer, not the count (Firefly
++            // Synth read the buffer at 0x8)
++            audio_inputs: s.input_buffers.with(|b| if b.is_empty() { std::ptr::null() } else { b.as_ptr() }),
++            audio_outputs: s.output_buffers.with(|b| if b.is_empty() { std::ptr::null_mut() } else { b.as_mut_ptr() }),
+             audio_inputs_count: s.input_buffers.with(|b| b.len()) as u32,
+             audio_outputs_count: s.output_buffers.with(|b| b.len()) as u32,
+             in_events: &in_events,
