@@ -62,6 +62,11 @@ main(int argc, char** argv)
 
   jalv_frontend_close(&jalv);
 
+  // -h, -V: done, not failed (the frontend's early exit marker is negative: _exit() made it 81)
+  if (rc == JALV_EARLY_EXIT_STATUS) {
+    rc = 0;
+  }
+
   // zynthian: stop what has effects outside the process and _exit(), without
   // freeing everything (jalv_close(), as the internal client does)
   zyn_quick_exit(&jalv, rc);
