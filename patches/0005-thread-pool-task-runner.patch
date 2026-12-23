@@ -1,0 +1,116 @@
+clap.thread-pool: offered with a process-wide TaskRunner
+
+Oscairn's host didn't offer CLAP's thread-pool, so a plugin that splits its
+voices into tasks (Firefly Synth) rendered them one after another on the
+audio thread. A process may now set one TaskRunner (set_task_runner, before
+its first plugin loads: plugins ask for host extensions in init); with one,
+the host offers clap.thread-pool, and request_exec hands the plugin's tasks
+to it. Refused off the plugin's audio thread and from inside a task. The
+runner itself is the process's (clapjack's rust/src/pool.rs).
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
+index 9be4936..84d1f5b 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/host.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
+@@ -28,6 +28,7 @@ use clap_sys::ext::render::*;
+ use clap_sys::ext::state::*;
+ use clap_sys::ext::tail::*;
+ use clap_sys::ext::thread_check::*;
++use clap_sys::ext::thread_pool::*;
+ use clap_sys::ext::timer_support::*;
+ use clap_sys::fixedpoint::{CLAP_BEATTIME_FACTOR, CLAP_SECTIME_FACTOR};
+ use clap_sys::host::clap_host;
+@@ -430,6 +431,7 @@ pub struct Host {
+     items: Owned<Vec<oscairn_item_t>>, // oscairn.assets draft 5's snapshot, this instance's own (RFC 0052)
+     window: Owned<*mut crate::window::Window>,
+     plugin_latency: Ext<clap_plugin_latency>,
++    plugin_thread_pool: Ext<clap_plugin_thread_pool>,
+     timer_support: Ext<clap_plugin_timer_support>,
+     fd_support: Ext<clap_plugin_posix_fd_support>,
+     memory: Ext<oscairn_plugin_memory_t>,
+@@ -1394,11 +1396,56 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
+         p(&ACCELERATORS)
+     } else if cfg!(unix) && id == CLAP_EXT_POSIX_FD_SUPPORT {
+         p(&DESCRIPTORS)
++    } else if id == CLAP_EXT_THREAD_POOL && TASK_RUNNER.get().is_some() {
++        p(&THREAD_POOL)
+     } else {
+         null()
+     }
+ }
+ 
++/// What runs a plugin's tasks for CLAP's thread-pool extension (clap.thread-pool): `run` calls `task` once for each index
++/// below `tasks`, on any threads, and returns once every call has returned (true), or calls none (false: the plugin
++/// runs them itself). Called on the plugin's audio thread, inside process(): no allocation, no lock.
++pub trait TaskRunner: Send + Sync {
++    fn run(&self, tasks: u32, task: &(dyn Fn(u32) + Sync)) -> bool;
++}
++static TASK_RUNNER: std::sync::OnceLock<Box<dyn TaskRunner>> = std::sync::OnceLock::new();
++/// The process's task runner, before the first plugin loads (a plugin asks for host extensions in its init): with one,
++/// the host offers clap.thread-pool. Once; false when one was set already.
++pub fn set_task_runner(runner: Box<dyn TaskRunner>) -> bool {
++    TASK_RUNNER.set(runner).is_ok()
++}
++static THREAD_POOL: Table<clap_host_thread_pool> = Table(clap_host_thread_pool { request_exec: Some(request_exec) });
++/// The plugin's tasks to the task runner: only from its audio thread (CLAP: inside process()), never from a task.
++unsafe extern "C" fn request_exec(h: *const clap_host, num_tasks: u32) -> bool {
++    struct Plugin(*const clap_plugin);
++    // SAFETY: the plugin's exec is made to be called from several threads at once (CLAP's thread-pool contract).
++    unsafe impl Sync for Plugin {}
++    impl Plugin {
++        fn get(&self) -> *const clap_plugin {
++            self.0
++        }
++    }
++    // SAFETY: the plugin's own host.
++    let s = unsafe { me(h) };
++    let in_task = IN_TASK.with(Cell::get);
++    let (Some(runner), Some(exec)) = (TASK_RUNNER.get(), s.plugin_thread_pool.get().and_then(|t| t.exec)) else { return false };
++    if num_tasks == 0 || in_task || AUDIO_SCOPE.with(|a| a.get() != s.ptr().cast_const()) {
++        return false;
++    }
++    let plugin = Plugin(s.plugin.get());
++    runner.run(num_tasks, &|i| {
++        IN_TASK.with(|t| t.set(true));
++        // SAFETY: the live plugin's exec, inside its process() call, as CLAP's thread-pool has it.
++        unsafe { exec(plugin.get(), i) };
++        IN_TASK.with(|t| t.set(false));
++    })
++}
++thread_local! {
++    /// Inside one of a plugin's tasks (a task asking for more tasks is refused)
++    static IN_TASK: Cell<bool> = const { Cell::new(false) };
++}
++
+ impl Host {
+     /// The plugin, where there is one.
+     pub fn instance(&self) -> Option<Plugin> {
+@@ -1463,6 +1510,7 @@ pub fn close(s: H) {
+     s.asset_dependencies.set(null());
+     s.item_choice.set(null());
+     s.plugin_latency.set(null());
++    s.plugin_thread_pool.set(null());
+     s.timer_support.set(null());
+     s.fd_support.set(null());
+     s.memory.set(null());
+@@ -1650,6 +1698,7 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
+         }
+     }
+     s.plugin_latency.set(ext(&s, CLAP_EXT_LATENCY));
++    s.plugin_thread_pool.set(ext(&s, CLAP_EXT_THREAD_POOL));
+     s.timer_support.set(ext(&s, CLAP_EXT_TIMER_SUPPORT));
+     s.fd_support.set(ext(&s, CLAP_EXT_POSIX_FD_SUPPORT));
+     s.memory.set(ext(&s, ids::OSCAIRN_EXT_MEMORY));
+diff --git a/third_party/oscairn/core/clap-host/rust/src/lib.rs b/third_party/oscairn/core/clap-host/rust/src/lib.rs
+index 02ab1d3..ddd9de2 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/lib.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/lib.rs
+@@ -19,7 +19,7 @@ pub mod state;
+ mod window;
+ 
+ use bindings::*;
+-pub use host::{resolve_store_asset, Descriptor, Failure, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
++pub use host::{resolve_store_asset, set_task_runner, Descriptor, TaskRunner, Failure, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
+ pub use instance::{general, note_plugin_load, plugin_instances_loaded, precise, preset_uri, Instance, StandInPlugin, Statistics};
+ /// For Rust callers of Instance: the asset table a plugin resolves through, and the failure kind that is a bad argument.
+ pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_INVALID_ARGUMENT as INVALID_ARGUMENT};
