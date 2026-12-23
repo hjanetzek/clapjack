@@ -70,7 +70,12 @@ Linux embed in an X11 window (under XWayland in a Wayland session); of those her
 speaks Wayland. Two kinds of host window, both of Oscairn's host's window interface:
 - `--gui x11` (the default): Oscairn's own, through libX11 opened at the first window (no X display: no window,
   `error: no plugin window: …`);
-- `--gui gtk`: GTK 3's (a build with GTK: meson's `clap_gtk`), set up before the plugin loads, on GDK's X11 backend.
+- `--gui gtk`: GTK 3's (a build with GTK: meson's `clap_gtk`), on GDK's X11 backend, set up at the first `ui show`:
+  an instance whose window is never shown costs what `--gui x11` does (GTK set up: about 40 MB and 4 threads more).
+  The window manager's atoms are made on the X server before the plugin loads, by a short Xlib connection.
+
+Measured in the test VM (Xvfb), OB-Xf: 131 MB and 4 threads without a window either way; shown 156 MB (x11) or 201 MB
+(gtk); hidden the same (the editor is kept), its CPU back near none.
 
 `ui hide` hides the editor and keeps it (CLAP's hide: the plugin may stop painting); the person's close of the window does
 the same and says `#GUI> hidden`; the editor goes with the plugin. While a window is shown clapjack's loop runs its

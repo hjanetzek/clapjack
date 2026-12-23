@@ -3,7 +3,8 @@
 
 // clapjack's GTK windows for a CLAP plugin's editor (--gui gtk): a GtkWindow on GDK's X11 backend (CLAP editors on
 // Linux embed in an X11 window, under XWayland in a Wayland session), its X window the plugin's parent. GTK is set up
-// at the first window; its events run in clapjack's loop (run_events), on the main thread as the plugin's editor.
+// at the first window (the window manager's atoms are made on the X server before the plugin loads); its events run
+// in clapjack's loop (run_events), on the main thread as the plugin's editor.
 // Built with GTK 3 (meson's clap_gtk), else clapjack_gtk_windows() is NULL.
 
 #include "clap.h"
@@ -60,22 +61,33 @@ setup(void)
     gtk_ready = gtk_init_check(NULL, NULL);
     if (gtk_ready) {
       XSetErrorHandler(on_x_error);
-      // The atoms a window manager makes, made here too (as Oscairn's X11 windows do): editors look some up
-      // only if they exist, then use them (JUCE's: BadAtom without a manager)
-      static const char* const atoms[] = {
-        "WM_STATE",           "_NET_WM_STATE",         "_NET_WM_STATE_HIDDEN",     "_NET_WM_STATE_FOCUSED",
-        "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_FRAME_EXTENTS", "_NET_ACTIVE_WINDOW",
-        "_NET_SUPPORTED",     "_NET_WM_NAME",          "_NET_WM_PID",              "_NET_WM_PING",
-        "_NET_WM_ICON",       "_NET_WM_WINDOW_TYPE",   "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WORKAREA",
-        "_MOTIF_WM_HINTS",    "_XEMBED",               "_XEMBED_INFO",             "UTF8_STRING",
-      };
-      Display* const display = gdk_x11_display_get_xdisplay(gdk_display_get_default());
-      for (size_t i = 0U; i < sizeof(atoms) / sizeof(atoms[0]); ++i) {
-        XInternAtom(display, atoms[i], False);
-      }
     }
   }
   return gtk_ready;
+}
+
+/// The atoms a window manager makes, made on the X server now, before the plugin (as Oscairn's X11 windows do):
+/// editors look some up only if they exist, then use them (JUCE's, cached as it starts: BadAtom without a
+/// manager). A connection of its own, closed again (atoms live as long as the server); false without X.
+static bool
+make_atoms(void)
+{
+  static const char* const atoms[] = {
+    "WM_STATE",           "_NET_WM_STATE",         "_NET_WM_STATE_HIDDEN",     "_NET_WM_STATE_FOCUSED",
+    "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_FRAME_EXTENTS", "_NET_ACTIVE_WINDOW",
+    "_NET_SUPPORTED",     "_NET_WM_NAME",          "_NET_WM_PID",              "_NET_WM_PING",
+    "_NET_WM_ICON",       "_NET_WM_WINDOW_TYPE",   "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WORKAREA",
+    "_MOTIF_WM_HINTS",    "_XEMBED",               "_XEMBED_INFO",             "UTF8_STRING",
+  };
+  Display* const display = XOpenDisplay(NULL);
+  if (!display) {
+    return false;
+  }
+  for (size_t i = 0U; i < sizeof(atoms) / sizeof(atoms[0]); ++i) {
+    XInternAtom(display, atoms[i], False);
+  }
+  XCloseDisplay(display);
+  return true;
 }
 
 static gboolean
@@ -239,9 +251,9 @@ static const ClapjackWindowProvider provider = {
 const ClapjackWindowProvider*
 clapjack_gtk_windows(void)
 {
-  // Set up now, before the plugin: its toolkit may look up the window manager's atoms as it starts (JUCE's,
-  // cached; made at the first window, they came too late)
-  return setup() ? &provider : NULL;
+  // The atoms now, before the plugin (its toolkit may look them up as it starts: JUCE's, cached); GTK itself at
+  // the first window, so an instance whose window is never shown doesn't pay for it (about 40 MB, 4 threads)
+  return make_atoms() ? &provider : NULL;
 }
 
 #else
