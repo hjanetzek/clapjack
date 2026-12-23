@@ -1,12 +1,16 @@
 # clapjack: CLAP plugins with jalv's zynthian protocol
 
 clapjack is our jalv (branch `ease-1.10`, see [ZYNTHIAN.md](ZYNTHIAN.md)) hosting CLAP plugins as well, so that
-zynthian's CLAP engine can mirror its jalv engine. LV2 plugins run as before; a `.clap` argument runs a CLAP plugin
+zynthian's CLAP engine can mirror its jalv engine. LV2 plugins run as in jalv; a `.clap` argument runs a CLAP plugin
 through Oscairn's CLAP host (`third_party/oscairn`, imported by `tools/import-oscairn.sh`) and clapjack's C interface
-to it (`rust/`, `src/clap_plugin.h`). The program is AGPL-3.0-or-later once built with it.
+to it (`rust/`, `src/clap_plugin.h`).
 
-Everything it installs is named `clapjack` (the program, the JACK internal client `lib/jack/clapjack.so`, the GUI
-programs, man pages, icons), so its package installs next to zynthian-jalv's; zynthian keeps jalv for LV2.
+**Building:** `meson setup build -Dclap=enabled` builds the program `clapjack` (and installs `bin/clapjack`) beside
+jalv; it needs cargo and nothing from crates.io (`third_party/oscairn` vendors what it uses), so it
+builds offline. jalv, its JACK internal client and GUI programs are built without the CLAP host (`src/clap_none.c`)
+and are what they were: zynthian keeps jalv for LV2. Without the option (the default) nothing of clapjack is built.
+**License:** jalv stays ISC; `clapjack` contains Oscairn's code and is AGPL-3.0-or-later (a package shipping it
+says both).
 
 ## Running a CLAP plugin
 

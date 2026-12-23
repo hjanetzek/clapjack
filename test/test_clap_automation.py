@@ -5,7 +5,7 @@
 """Timed automation of a CLAP plugin's parameters (needs a JACK server, JACK-Client, numpy; DPF's Kars:
 Arch's dpf-plugins-clap).
 
-  python3 test/test_clap_automation.py build/jalv [Kars.clap]
+  python3 test/test_clap_automation.py build/clapjack [Kars.clap]
 
 Kars holds a note with sustain on (parameter 0); parameter 2 is its volume (0 to 100). The command line's
 timed automation (the TPI area's CLI ring) drives the volume: `at +0 set 2 10` makes the held note quieter,

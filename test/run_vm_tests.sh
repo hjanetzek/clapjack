@@ -7,7 +7,7 @@
 #
 #   test/run_vm_tests.sh [CLAP_PLUGINS_BUNDLE]   (OSCAIRN_PLUGINS: a build's plugins/, for the golden test's)
 #
-# Run from the built tree (build/clapjack). CLAP_PLUGINS_BUNDLE: free-audio/clap-plugins' clap-plugins.clap, for
+# Run from a tree built with -Dclap=enabled (build/clapjack and build/jalv). CLAP_PLUGINS_BUNDLE: free-audio/clap-plugins' clap-plugins.clap, for
 # test_clap_plugins.py (skipped without it, said so). PY: the Python with JACK-Client and numpy
 # (default ~/zyntest-venv/bin/python).
 
@@ -59,10 +59,13 @@ if [ -n "$bundle" ]; then
 else
     echo "clap_plugins: not run (no clap-plugins.clap given)"
 fi
+# The LV2 cases and the CLAP ones (clapjack hosts both); jalv itself (built without the CLAP host) for the rest
 run lv2_golden test/test_protocol_golden.py --jalv build/clapjack
-run lv2_locale test/test_locale_e2e.py build/clapjack
-run lv2_bypass test/test_bypass_e2e.py build/clapjack
-run lv2_automation test/test_automation_e2e.py --jalv build/clapjack --server jack2-dummy --repeat 3
+for program in jalv clapjack; do
+    run "lv2_locale_$program" test/test_locale_e2e.py "build/$program"
+    run "lv2_bypass_$program" test/test_bypass_e2e.py "build/$program"
+    run "lv2_automation_$program" test/test_automation_e2e.py --jalv "build/$program" --server jack2-dummy --repeat 3
+done
 
 rm -rf "$links"
 exit $failed

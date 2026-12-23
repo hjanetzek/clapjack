@@ -10,6 +10,7 @@ zynthian parts sit in their own files with small hooks in upstream's:
 | src/automation.c, .h, src/tpi.h | timed automation from a shared memory area (rings per writer) |
 | src/jack.c | hooks: automation in the process callback, soft bypass, the order port, `--jack-metadata` |
 | src/console/jalv_console.c, src/gtk/jalv_gtk.c | options, the command reading, `-H` (GTK) |
+| src/clap.c, .h, src/clap_none.c, rust/, third_party/oscairn/ | clapjack (`-Dclap=enabled`): the same program hosting CLAP plugins too, see [CLAPJACK.md](CLAPJACK.md); jalv itself is built without it |
 
 ## The protocol
 

@@ -4,7 +4,7 @@
 
 """End-to-end test of a CLAP plugin in clapjack (needs a JACK server, JACK-Client, numpy).
 
-  python3 test/test_clap_e2e.py build/jalv [PLUGIN.clap ...]
+  python3 test/test_clap_e2e.py build/clapjack [PLUGIN.clap ...]
 
 Each plugin (default: the system's Kars, OneTrick KEYS and OB-Xf where installed) runs in its own clapjack: the
 prompt comes, its JACK ports are there (out_1, midi_in), a note sent to midi_in sounds on out_1 and stops after its

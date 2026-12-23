@@ -4,7 +4,7 @@
 
 """The zynthian line protocol with a CLAP plugin (needs a JACK server; DPF's Kars: Arch's dpf-plugins-clap).
 
-  python3 test/test_clap_protocol.py build/jalv [Kars.clap]
+  python3 test/test_clap_protocol.py build/clapjack [Kars.clap]
 
 Kars has three parameters: 0 sustain (on/off), 1 release, 2 volume (0 to 100, 75). Checked, as jalv answers for LV2:
 the initial #CTR> lines then the prompt; `set` and SYMBOL=VALUE without an echo; `save state` and `load state` with

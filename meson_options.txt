@@ -10,6 +10,9 @@ option('cxx', type: 'feature',
 option('default_block_length', type: 'integer', value: 4096,
        description: 'Default block length in audio frames')
 
+option('clap', type: 'feature', value: 'disabled',
+       description: 'Build clapjack: jalv hosting CLAP plugins too (needs cargo; CLAPJACK.md)')
+
 option('gtk3', type: 'feature',
        description: 'Build Gtk3 GUI')
 

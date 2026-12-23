@@ -15,7 +15,7 @@ read the tuning expression, and it reports each voice's end). The pitch it plays
 
 Needs a JACK server.
 
-  python3 test/test_clap_mpe.py build/jalv PATH/clap-plugins.clap
+  python3 test/test_clap_mpe.py build/clapjack PATH/clap-plugins.clap
 """
 
 import jack, numpy as np, subprocess, sys, threading, time

@@ -451,37 +451,44 @@ endif
 # Programs #
 ############
 
-# clapjack: the CLAP host, a Rust static library (rust/, over Oscairn's CLAP host in third_party/oscairn)
-cargo = find_program('cargo')
-clapjack_host_lib = custom_target(
-  'clapjack_host',
-  output: 'libclapjack_host.a',
-  command: [
-    files('tools/cargo-staticlib.sh'),
-    cargo,
-    jalv_src_root / 'rust',
-    jalv_build_root / 'cargo',
-    '@OUTPUT@',
-    get_option('buildtype'),
-  ],
-  build_always_stale: true, # cargo knows what changed
-  console: true,
-)
-clapjack_host_dep = declare_dependency(
-  link_with: clapjack_host_lib,
-  dependencies: [
-    cc.find_library('dl', required: false),
-    cc.find_library('rt', required: false),
-    cc.find_library('util', required: false),
-    m_dep,
-    thread_dep,
-  ],
-)
+# clapjack (-Dclap=enabled, CLAPJACK.md): jalv with CLAP plugins too, a program of its own beside jalv. Its CLAP host
+# is a Rust static library (rust/, over Oscairn's CLAP host in third_party/oscairn, AGPL-3.0-or-later): jalv and its
+# internal client and GUI programs are built without it (src/clap_none.c) and stay as they are.
+build_clap = not get_option('clap').disabled()
+if build_clap
+  cargo = find_program('cargo', required: get_option('clap'))
+  build_clap = cargo.found()
+endif
+if build_clap
+  clapjack_host_lib = custom_target(
+    'clapjack_host',
+    output: 'libclapjack_host.a',
+    command: [
+      files('tools/cargo-staticlib.sh'),
+      cargo,
+      jalv_src_root / 'rust',
+      jalv_build_root / 'cargo',
+      '@OUTPUT@',
+      get_option('buildtype'),
+    ],
+    build_always_stale: true, # cargo knows what changed
+    console: true,
+  )
+  clapjack_host_dep = declare_dependency(
+    link_with: clapjack_host_lib,
+    dependencies: [
+      cc.find_library('dl', required: false),
+      cc.find_library('rt', required: false),
+      cc.find_library('util', required: false),
+      m_dep,
+      thread_dep,
+    ],
+  )
+endif
 
 common_sources = files(
   'src/any_value.c',
   'src/automation.c',
-  'src/clap.c',
   'src/comm.c',
   'src/control.c',
   'src/dumper.c',
@@ -503,12 +510,11 @@ common_sources = files(
   'src/zynthian.c',
 )
 
-sources = backend_sources + common_sources
+sources = backend_sources + common_sources + files('src/clap_none.c')
 program_sources = sources + files('src/main.c')
 
 common_dependencies = [
   backend_dep,
-  clapjack_host_dep,
   lilv_dep,
   m_dep,
   serd_dep,
@@ -550,6 +556,23 @@ executable(
   implicit_include_directories: false,
   install: true,
 )
+
+# clapjack: the console version with CLAP plugins
+if build_clap
+  executable(
+    'clapjack',
+    backend_sources + common_sources + files(
+      'src/clap.c',
+      'src/console/jalv_console.c',
+      'src/console/parse_command.c',
+      'src/main.c',
+    ),
+    c_args: common_c_args,
+    dependencies: common_dependencies + [clapjack_host_dep, suil_dep],
+    implicit_include_directories: false,
+    install: true,
+  )
+endif
 
 # Gtk 3.0 GUI version
 build_gtk3 = false
@@ -739,6 +762,7 @@ endif
 if not meson.is_subproject()
   summary(
     {
+      'clapjack (CLAP)': build_clap,
       'Gtk3 program': build_gtk3,
       'Qt5 program': build_qt5,
       'Qt6 program': build_qt6,

@@ -106,8 +106,10 @@ def recorded():
     return got[0][0], np.concatenate([b for _, b in got])
 
 
-# A SET for a frame half a block and a bit into a block a few blocks ahead
-at = c.frame_time + 4 * c.blocksize + c.blocksize // 2 + 7
+# A SET for a frame half a block and a bit into a block 20 blocks ahead: far enough that the command arrives before
+# it under load (a SET that arrives late is applied at the next block's start; 4 blocks were too few once, with a
+# build running beside the VM)
+at = c.frame_time + 20 * c.blocksize + c.blocksize // 2 + 7
 with lock:
     blocks.clear()
 dc.cmd(f"at @{at} set 0 0.5")
