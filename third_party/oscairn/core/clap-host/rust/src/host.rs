@@ -406,10 +406,12 @@ pub struct Host {
     pub control_silences: AtomicU64,
     pub idle_blocks: AtomicU64,
     pub output_drops: AtomicU64,
-    gui_created: AtomicBool,
+    pub(crate) gui_created: AtomicBool,
+    pub(crate) gui_visible: AtomicBool, // the editor shown (not hidden, not closed by the person)
     gui_show: AtomicBool,
     gui_hide: AtomicBool,
     gui_gone: AtomicBool,
+    gui_closed_window: AtomicBool, // the person closed the host's window (hidden, kept), where gui_gone ends the editor
     gui_hints: AtomicBool,
     gui_size: AtomicU64,
     commands: Queue<Event>, // producers: any thread; the consumer: the gate's holder
@@ -1767,7 +1769,7 @@ fn find_gui(s: H) {
 pub fn show_gui(s: H, title: &CStr) -> R<()> {
     unsafe extern "C" fn closing(c: *mut c_void) {
         // SAFETY: the window's host, alive while its window is.
-        unsafe { H::new(c.cast()) }.gui_gone.store(true, SeqCst)
+        unsafe { H::new(c.cast()) }.gui_closed_window.store(true, SeqCst)
     }
     unsafe extern "C" fn resized(c: *mut c_void, w: *mut u32, h: *mut u32) {
         // SAFETY: as closing, on the main thread.
@@ -1820,10 +1822,25 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
         // SAFETY: as above.
         unsafe { window::show(window, true) };
     }
+    s.gui_visible.store(true, SeqCst);
     Ok(())
+}
+/// The editor hidden with its window, kept for the next show (CLAP's hide). The main thread's.
+pub fn hide_gui(s: H) {
+    s.gui_visible.store(false, SeqCst);
+    if !s.gui_created.load(SeqCst) {
+        return;
+    }
+    s.live().call(s.gui.get().expect("the plugin's gui").hide, ());
+    let window = s.window.get();
+    if !window.is_null() {
+        // SAFETY: the host's own window.
+        unsafe { window::show(window, false) };
+    }
 }
 /// The main thread's.
 pub fn destroy_gui(s: H) {
+    s.gui_visible.store(false, SeqCst);
     if s.gui_created.swap(false, SeqCst) {
         s.live().call(s.gui.get().expect("the plugin's gui").destroy, ());
     }
@@ -1833,7 +1850,7 @@ pub fn destroy_gui(s: H) {
         unsafe { window::free(window) };
         s.window.set(null_mut());
     }
-    for f in [&s.gui_show, &s.gui_hide, &s.gui_gone, &s.gui_hints] {
+    for f in [&s.gui_show, &s.gui_hide, &s.gui_gone, &s.gui_closed_window, &s.gui_hints] {
         f.store(false, SeqCst);
     }
     s.gui_size.store(0, SeqCst);
@@ -1844,7 +1861,13 @@ fn service_gui(s: H) {
         return;
     }
     if s.gui_gone.load(SeqCst) {
-        destroy_gui(s);
+        destroy_gui(s); // the plugin's own (floating) window, destroyed
+        return;
+    }
+    if s.gui_closed_window.swap(false, SeqCst) {
+        // The person closed the host's window: hidden, the editor kept for the next show (as a hide; an editor
+        // destroyed here made late requests on windows gone), destroyed with the plugin
+        hide_gui(s);
         return;
     }
     let (p, g) = (s.live(), s.gui.get().expect("the plugin's gui"));

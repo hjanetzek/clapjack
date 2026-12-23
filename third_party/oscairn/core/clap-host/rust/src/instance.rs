@@ -295,8 +295,11 @@ impl Instance {
             return Err(failed());
         }
         if !show {
+            // Hidden, kept (CLAP's hide frees nothing): an editor made again for each show is slow, and JUCE's,
+            // closing late, made requests on the window already gone. Destroyed when the person closes the window,
+            // or with the plugin.
             if !h.plugin.get().is_null() {
-                destroy_gui(h)
+                hide_gui(h)
             }
             return Ok(());
         }
@@ -305,6 +308,11 @@ impl Instance {
         }
         let title = CString::new(title.split('\0').next().unwrap_or_default()).unwrap_or_default();
         show_gui(h, &title).inspect_err(|_| destroy_gui(h)).map_err(Failure::runtime)
+    }
+    /// Whether the plugin's window is shown (not hidden, not closed by the person: their close hides it at the next
+    /// service()).
+    pub fn window_open(&self) -> bool {
+        self.0.gui_visible.load(SeqCst)
     }
     pub fn declared_memory(&self) -> Option<oscairn_memory_t> {
         let h = self.h();
