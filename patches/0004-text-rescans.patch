@@ -1,0 +1,44 @@
+Host::text_rescans: the plugin's CLAP_PARAM_RESCAN_TEXT requests, counted
+
+service() cleared a plugin's rescan flags and acted on ALL, INFO and VALUES;
+TEXT (its values' text changed) left no trace, so a host above Instance
+couldn't tell its users to read the labels again. Counted now, as
+value_rescans counts VALUES, with Instance::text_rescans().
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
+index c3379f0..9be4936 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/host.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
+@@ -387,6 +387,7 @@ pub struct Host {
+     dirty: AtomicBool,
+     pub parameter_reports: AtomicU64,
+     pub value_rescans: AtomicU64, // Host::valueRescans: values read again with no output events
++    pub text_rescans: AtomicU64,  // the plugin's CLAP_PARAM_RESCAN_TEXT requests (its values' text changed)
+     restart: AtomicBool,
+     callback: AtomicBool,
+     pub wake: AtomicBool,
+@@ -2512,6 +2513,9 @@ fn service_inner(s: H) -> R<()> {
+     service_gui(s);
+     let flags = s.rescan.swap(0, SeqCst);
+     let restart = s.restart.swap(false, SeqCst);
++    if flags & CLAP_PARAM_RESCAN_TEXT != 0 {
++        s.text_rescans.fetch_add(1, Release);
++    }
+     if restart || flags & CLAP_PARAM_RESCAN_ALL != 0 || (flags & CLAP_PARAM_RESCAN_INFO != 0 && !read_parameter_info(s)) {
+         let _gate = Gate::new(&s.gate);
+         deactivate(s);
+diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+index 9521a3d..742b999 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+@@ -248,6 +248,10 @@ impl Instance {
+         self.0.metadata_version.get()
+     }
+     /// Values read again with no output events (PluginHost::valueRevision).
++    /// The plugin's requests to read its values' text again (CLAP_PARAM_RESCAN_TEXT), counted.
++    pub fn text_rescans(&self) -> u64 {
++        self.0.text_rescans.load(Acquire)
++    }
+     pub fn value_rescans(&self) -> u64 {
+         self.0.value_rescans.load(Acquire)
+     }

@@ -248,6 +248,10 @@ impl Instance {
         self.0.metadata_version.get()
     }
     /// Values read again with no output events (PluginHost::valueRevision).
+    /// The plugin's requests to read its values' text again (CLAP_PARAM_RESCAN_TEXT), counted.
+    pub fn text_rescans(&self) -> u64 {
+        self.0.text_rescans.load(Acquire)
+    }
     pub fn value_rescans(&self) -> u64 {
         self.0.value_rescans.load(Acquire)
     }
