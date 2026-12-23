@@ -9,6 +9,7 @@
 bypass=0
 === monitors
 === presets
+#PRS> end 0
 === set 0 0.25
 === controls
 #CTR> 0#1=0.250000

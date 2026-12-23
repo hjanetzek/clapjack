@@ -455,6 +455,14 @@ endif
 # is a Rust static library (rust/, over Oscairn's CLAP host in third_party/oscairn, AGPL-3.0-or-later): jalv and its
 # internal client and GUI programs are built without it (src/clap_none.c) and stay as they are.
 build_clap = not get_option('clap').disabled()
+clapjack_version = '0.1.0'
+if build_clap and cc.sizeof('void*') != 8
+  # Oscairn's vendored bindings (oscairn-clap-sys) are generated for 64-bit targets only
+  if get_option('clap').enabled()
+    error('clapjack needs a 64-bit target (Oscairn\'s CLAP extension bindings are 64-bit)')
+  endif
+  build_clap = false
+endif
 if build_clap
   cargo = find_program('cargo', required: get_option('clap'))
   build_clap = cargo.found()
@@ -567,7 +575,7 @@ if build_clap
       'src/console/parse_command.c',
       'src/main.c',
     ),
-    c_args: common_c_args,
+    c_args: common_c_args + ['-DJALV_CLAP=1', '-DCLAPJACK_VERSION="@0@"'.format(clapjack_version)],
     dependencies: common_dependencies + [clapjack_host_dep, suil_dep],
     implicit_include_directories: false,
     install: true,

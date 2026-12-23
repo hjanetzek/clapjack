@@ -10,9 +10,12 @@ zynthian's CLAP engine builds its caches from:
   error line, the others still listed (each library is inspected by a child process).
 - `clapjack --describe PATH#ID`: a line about the plugin, then one per parameter; a plugin that prints to stdout
   (OB-Xf logs its start) doesn't spoil it; a missing plugin is an error line and exit status 1.
-- the `params` command of a running clapjack: `#PAR>` lines with the same JSON as --describe's.
+- the `params` command of a running clapjack: `#PAR>` lines with the same JSON as --describe's, then `#PAR> end N`;
+  `presets` ends with `#PRS> end N` (Kars has none: `#PRS> end 0`);
+- the plugin line's note dialects (Kars takes MIDI; Surge XT prefers CLAP notes, so clapjack reads MPE for it);
+- Surge XT renames 9 parameters after loading a factory preset: `#PAR> changed info`, those 9 lines, `#PAR> end 9`.
 
-Needs a JACK server (for `params`), cc, and Arch's dpf-plugins-clap (Kars) and ob-xf-clap.
+Also `-V` and `-h`: clapjack's texts, status 0. Needs a JACK server (for `params`), cc, and Arch's dpf-plugins-clap (Kars), ob-xf-clap and surge-xt-clap.
 
   python3 test/test_clap_tool.py build/clapjack [CLAP_DIR]
 """
@@ -23,6 +26,8 @@ clapjack = os.path.abspath(sys.argv[1])
 clap_dir = sys.argv[2] if len(sys.argv) > 2 else "/usr/lib/clap"
 KARS = f"{clap_dir}/Kars.clap#studio.kx.distrho.Kars"
 OBXF = f"{clap_dir}/OB-Xf.clap#org.surge-synth-team.OB-Xf"
+SURGE = f"{clap_dir}/Surge XT.clap#org.surge-synth-team.surge-xt"
+SURGE_PRESET = "clap-preset:0:/usr/share/surge-xt/patches_factory/Basses/Bass%201.fxp#"
 failures = 0
 
 
@@ -55,6 +60,13 @@ __attribute__((visibility("default"))) const struct {
     version v; bool (*init)(const char *); void (*deinit)(void); const void *(*get_factory)(const char *);
 } clap_entry = { {1, 2, 0}, init, deinit, get_factory };
 """
+
+# --- -V, -h: clapjack's, status 0 ------------------------------------------------------------------------------
+v = subprocess.run([clapjack, "-V"], capture_output=True, text=True, timeout=30)
+check("-V: clapjack's version, status 0", v.returncode == 0 and v.stdout.startswith("clapjack "), (v.returncode, v.stdout[:80]))
+h = subprocess.run([clapjack, "-h"], capture_output=True, text=True, timeout=30)
+check("-h: lists --scan and --describe, status 0", h.returncode == 0 and "--scan" in h.stdout and "--describe" in h.stdout,
+      (h.returncode, h.stdout[:200]))
 
 work = tempfile.mkdtemp(prefix="clapjack-tool-")
 try:
@@ -94,6 +106,8 @@ try:
           d.returncode == 0 and isinstance(head, dict) and head.get("plugin") == "studio.kx.distrho.Kars"
           and head.get("params") == len(rows) - 1 == 3, d.stdout[:500])
     params = rows[1:]
+    check("describe Kars: its notes are MIDI (no MPE for it)",
+          head.get("notes", {}).get("preferred") == "midi" and head["notes"].get("mpe") is None, head.get("notes"))
     sustain = params[0] if params else {}
     check("describe Kars: Sustain is a toggle with labels for 0 and 1",
           sustain.get("name") == "Sustain" and sustain.get("toggle") is True and [l["value"] for l in sustain.get("labels", [])] == [0, 1],
@@ -117,9 +131,32 @@ try:
     p = subprocess.Popen([clapjack, "-n", "cjtool", KARS], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
     time.sleep(2)
-    out, _ = p.communicate("params\nquit\n", timeout=20)
+    out, _ = p.communicate("params\npresets\nquit\n", timeout=20)
     running = [json.loads(line[6:]) for line in out.splitlines() if line.startswith("#PAR> {")]
     check("params: a #PAR> line per parameter, as --describe gives them", running == params, (running, params))
+    check("params and presets end with their counts", "#PAR> end 3" in out.splitlines() and "#PRS> end 0" in out.splitlines(), out)
+
+    # --- Surge XT: its notes, and a rescan after a preset load ----------------------------------------------
+    if os.path.exists(SURGE.split("#")[0]):
+        d = subprocess.run([clapjack, "--describe", SURGE], capture_output=True, text=True, timeout=120)
+        head = lines(d.stdout)[0] if d.stdout else {}
+        notes = head.get("notes") or {}
+        check("describe Surge XT: prefers CLAP notes, clapjack reads MPE for it, per-note parameters",
+              notes.get("preferred") == "clap" and notes.get("mpe") == "host" and head.get("per_note_params", 0) > 0, head)
+        p = subprocess.Popen([clapjack, "-n", "cjsurge", SURGE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True)
+        time.sleep(6)
+        p.stdin.write(f"preset {SURGE_PRESET}\n")
+        p.stdin.flush()
+        time.sleep(3)
+        out, _ = p.communicate("quit\n", timeout=30)
+        par = [line for line in out.splitlines() if line.startswith("#PAR>")]
+        changed = [json.loads(line[6:]) for line in par if line.startswith("#PAR> {")]
+        check("Surge XT preset: #PAR> changed info, the 9 renamed parameters, #PAR> end 9",
+              par[:1] == ["#PAR> changed info"] and par[-1:] == ["#PAR> end 9"] and len(changed) == 9
+              and any(c["name"] == "A Osc 1 Morph" for c in changed), par[:3] + par[-2:])
+    else:
+        print("skip Surge XT: not installed")
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

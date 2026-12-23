@@ -59,9 +59,25 @@ print_usage(const char* name, bool error)
 {
   FILE* const os = error ? stderr : stdout;
   fprintf(os, "Usage: %s [OPTION...] PLUGIN_STATE\n", name);
+#ifdef JALV_CLAP
+  fprintf(os,
+          "       %s [OPTION...] PATH.clap[#ID]\n"
+          "       %s --scan [PATH...]\n"
+          "       %s --describe PATH.clap#ID\n"
+          "Run an LV2 or a CLAP plugin as a Jack application (CLAPJACK.md).\n"
+          "PLUGIN_STATE can be an LV2 plugin/preset URI, or a path.\n"
+          "  --scan      List the CLAP plugins under the paths (or CLAP_PATH's), as JSON lines\n"
+          "  --describe  Describe a CLAP plugin and its parameters, as JSON lines\n\n",
+          name,
+          name,
+          name);
+#else
   fprintf(os,
           "Run an LV2 plugin as a Jack application.\n"
-          "PLUGIN_STATE can be a plugin/preset URI, or a path.\n\n"
+          "PLUGIN_STATE can be a plugin/preset URI, or a path.\n\n");
+#endif
+  fprintf(os,
+
           "  -D          Preset loads set the controls they lack to the defaults\n"
           "              (not the notAutomatic ones: options the user sets)\n"
           "  --automation-fd FD     Timed automation area (tpi.h): an inherited fd\n"
@@ -88,7 +104,14 @@ print_usage(const char* name, bool error)
 static int
 print_version(void)
 {
+#ifdef JALV_CLAP
+  printf("clapjack " CLAPJACK_VERSION " <https://github.com/hjanetzek/clapjack>, from jalv " JALV_VERSION "\n");
+  printf("CLAP plugins through Oscairn's CLAP host <https://github.com/oscairn/oscairn>.\n"
+         "License AGPL-3.0-or-later AND ISC: <https://spdx.org/licenses/AGPL-3.0-or-later>,\n"
+         "<https://spdx.org/licenses/ISC>.\n");
+#else
   printf("jalv " JALV_VERSION " <http://drobilla.net/software/jalv>\n");
+#endif
   printf("Copyright 2011-2025 David Robillard <d@drobilla.net>\n"
          "License ISC: <https://spdx.org/licenses/ISC>.\n"
          "This is free software; you are free to change and redistribute it."

@@ -10,6 +10,7 @@
 
 pub mod json;
 pub mod mpe;
+pub mod params;
 pub mod presets;
 pub mod tool;
 
@@ -100,21 +101,8 @@ pub struct ClapjackPluginImpl {
     /// list clapjack_preset_count made last (theirs, then the host-side ones), as (URI, name).
     plugin_presets: Mutex<Option<Vec<(String, String)>>>,
     listed: Mutex<Vec<(CString, CString)>>,
-    /// The main thread's: the parameter list's revision and its description's signature last seen
-    params_seen: Mutex<(u64, u64)>,
-}
-
-/// The parameters' description as a number: what a rescan can change (ids, names, modules, ranges, flags)
-fn params_signature(instance: &Instance) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    instance.parameters(|ps| {
-        for p in ps {
-            (p.id, p.name.as_bytes(), p.module.as_bytes(), p.flags).hash(&mut h);
-            (p.minimum.to_bits(), p.maximum.to_bits(), p.default_value.to_bits()).hash(&mut h);
-        }
-    });
-    h.finish()
+    /// The main thread's: the parameters as last told (rescans report what changed from them)
+    params_seen: Mutex<params::Seen>,
 }
 
 fn guard<T>(failed: T, f: impl FnOnce() -> T) -> T {
@@ -164,7 +152,7 @@ impl ClapjackPluginImpl {
         let params = instance.parameters(|p| p.to_vec());
         let (note_inputs, note_outputs) = (instance.note_input_ports(), instance.note_output_ports());
         let notes = mpe::NoteIn::new(mpe::Mode::of(instance.note_dialects(0)), rate);
-        let (instance_revision, signature) = (instance.revision(), params_signature(&instance));
+        let seen = params::Seen::new(&instance);
         Ok(ClapjackPluginImpl {
             instance,
             id,
@@ -180,7 +168,7 @@ impl ClapjackPluginImpl {
             notes: UnsafeCell::new(notes),
             plugin_presets: Mutex::new(None),
             listed: Mutex::new(Vec::new()),
-            params_seen: Mutex::new((instance_revision, signature)),
+            params_seen: Mutex::new(seen),
         })
     }
 
@@ -374,7 +362,7 @@ pub unsafe extern "C" fn clapjack_tool(argc: i32, argv: *const *const c_char) ->
 
 /// Parameter `index` as one line of JSON (as `--describe` gives it) into `out` (`size` bytes, cut to fit,
 /// NUL-terminated): the bytes it takes without the NUL, 0 for none. The plugin's current list (see
-/// clapjack_params_changed). Main thread.
+/// clapjack_params_report). Main thread.
 ///
 /// # Safety
 /// A live plugin or NULL; `out` `size` bytes or NULL.
@@ -393,7 +381,7 @@ pub unsafe extern "C" fn clapjack_param_json(plugin: *const ClapjackPluginImpl, 
     })
 }
 
-/// How many parameters the plugin has now (clapjack_param_json's), which changes when clapjack_params_changed says so.
+/// How many parameters the plugin has now (clapjack_param_json's), which changes when clapjack_params_report tells.
 ///
 /// # Safety
 /// A live plugin or NULL.
@@ -403,28 +391,28 @@ pub unsafe extern "C" fn clapjack_param_list_count(plugin: *const ClapjackPlugin
     guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.instance.parameters(|ps| ps.len()) as u32))
 }
 
-/// Whether the parameters' description changed since clapjack loaded the plugin or last said so (a rescan of the
-/// plugin's; a state load reads them again too, which counts only when they differ). Main thread.
+/// What a rescan of the plugin's parameters changed since clapjack loaded it or last reported, printed to stdout
+/// (params.rs: `#PAR> changed all|info|text`, the changed parameters, `#PAR> end N`); nothing when nothing changed.
+/// The caller flushes its own stdout first. Main thread.
 ///
 /// # Safety
 /// A live plugin or NULL.
 #[no_mangle]
-pub unsafe extern "C" fn clapjack_params_changed(plugin: *const ClapjackPluginImpl) -> bool {
-    guard(false, || {
+pub unsafe extern "C" fn clapjack_params_report(plugin: *const ClapjackPluginImpl) {
+    use std::io::Write;
+    guard((), || {
         // SAFETY: the caller's.
-        let Some(p) = (unsafe { plugin.as_ref() }) else { return false };
-        let Ok(mut seen) = p.params_seen.lock() else { return false };
-        let revision = p.instance.revision();
-        if revision == seen.0 {
-            return false;
+        let Some(p) = (unsafe { plugin.as_ref() }) else { return };
+        let Ok(mut seen) = p.params_seen.lock() else { return };
+        let lines = seen.report(&p.instance);
+        if lines.is_empty() {
+            return;
         }
-        seen.0 = revision;
-        let signature = params_signature(&p.instance);
-        if signature == seen.1 {
-            return false;
+        let mut out = std::io::stdout().lock();
+        for line in lines {
+            let _ = writeln!(out, "{line}");
         }
-        seen.1 = signature;
-        true
+        let _ = out.flush();
     })
 }
 

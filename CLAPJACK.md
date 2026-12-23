@@ -66,8 +66,20 @@ Without a plugin or JACK, one JSON object per line on stdout; zynthian's CLAP en
   Distortion, Dynamics, Filter & EQ, Modulation, Pitch, Spatial by sub-feature), `note-effect`/`note-detector` →
   MIDI Tool; else Other. `mtime` (seconds) and `size` are the file's, for a cache stamp. `presets`: the library
   offers CLAP preset discovery. A library that fails: `{"error":"…","path":"…"}`.
-- **`clapjack --describe PATH.clap#ID`** loads the plugin (48 kHz, no JACK) and prints
-  `{"plugin":ID,"name":…,"params":N}`, then a line per parameter, in the plugin's order:
+- **`clapjack --describe PATH.clap#ID`** loads the plugin (48 kHz, no JACK) and prints a line about it, then a line
+  per parameter, in the plugin's order. The plugin's line:
+
+      {"plugin":"org.surge-synth-team.surge-xt","name":"Surge XT","params":775,
+       "notes":{"inputs":1,"supported":["clap","midi"],"preferred":"clap","mpe":"host"},"per_note_params":…}
+
+  `notes` describes the note input JACK MIDI goes to (null without one): its dialects (`clap`, `midi`, `midi-mpe`,
+  `midi2`) and who reads MPE. `host` means the port prefers CLAP notes and clapjack turns MPE into note ids and
+  expressions (see Notes and MPE). `plugin` means it takes MPE as MIDI itself. null means MIDI only, so MPE's
+  channels are plain channels to it. CLAP has no declaration of which note expressions a plugin reads; with `host`
+  it gets tuning, pressure and brightness. `per_note_params` counts its parameters modulatable per note id. These
+  need the plugin loaded, so `--scan` (which only reads the library's descriptors) doesn't give them.
+
+  A parameter's line:
 
       {"index":0,"id":0,"name":"Sustain","module":"sustain","min":0,"max":1,"default":0,"stepped":true,
        "enum":false,"toggle":true,"readonly":false,"hidden":false,"automatable":true,"bypass":false,
@@ -77,10 +89,19 @@ Without a plugin or JACK, one JSON object per line on stdout; zynthian's CLAP en
   in Surge XT), for pages. `toggle`: stepped from 0 to 1. `labels`: the plugin's text for each value of a stepped
   parameter of at most 128 values (empty otherwise). `readonly` parameters are monitors; `hidden` ones are meant to
   be left out. A plugin's own prints to stdout go to stderr. A failure: an error line, exit status 1.
-- **`params`** (a command of the running process): a `#PAR> {…}` line per parameter, the same JSON as `--describe`.
-  When the plugin rescans its parameters' description, clapjack prints `#PAR> changed`; `params` then gives the new
-  one, but the controls (`#CTR>`, `set`) stay the ones it loaded until it runs again. CLAP has no declaration that a
-  plugin may do this: any plugin can.
+- **`params`** (a command of the running process): a `#PAR> {…}` line per parameter, the same JSON as `--describe`,
+  then `#PAR> end N` (also for none).
+- **Rescans:** when the plugin rescans its parameters, clapjack says what changed (nothing when nothing did: a state
+  load reads them again):
+  - `#PAR> changed all`: the list itself (ids, their order). `params` gives the new one.
+  - `#PAR> changed info`, then the `#PAR> {…}` lines of the parameters whose description changed, then
+    `#PAR> end N`. Surge XT renames its oscillators' parameters after a preset load (9 for its Bass 1).
+  - `#PAR> changed text`, the same for parameters whose value labels changed (CLAP_PARAM_RESCAN_TEXT,
+    `patches/0004`).
+  - A rescan of values gives `#CTR>` lines, as before.
+
+  The controls (`#CTR>`, `set`) stay those clapjack loaded until it runs again. CLAP has no declaration that a plugin
+  may do this: any plugin can.
 
 ## The protocol, where it differs from LV2
 
@@ -101,7 +122,8 @@ Everything in ZYNTHIAN.md holds unless said here.
   `#PRS> file://DIR/ (LABEL)`. CLAP has no standard for a plugin to write presets, so these are clapjack's own,
   as a DAW's preset files wrap a plugin's state.
 - **`presets`** lists the plugin's own presets (CLAP preset discovery, `clap-preset:` URIs), then the host-side
-  presets of this plugin under PWD and each directory of `CLAPJACK_PRESET_PATH` (`:`-separated). Both kinds of
+  presets of this plugin under PWD and each directory of `CLAPJACK_PRESET_PATH` (`:`-separated), then
+  `#PRS> end N` (also for none; an LV2 plugin's list has no end line, as in jalv). Both kinds of
   URI are percent-encoded, without spaces (zynthian reads a `#PRS>` line's URI up to its first space): a factory
   preset in `/usr/share/Surge Synth Team/…` is `clap-preset:0:/usr/share/Surge%20Synth%20Team/…`.
 - **`preset URI`** loads either kind; `presetd` and `presetn` do the same (a CLAP preset or state sets what it
@@ -150,7 +172,8 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   `OSCAIRN_PLUGINS=BUILD/plugins`), the LV2 cases' commands on parameters, presets and states.
 - `test/test_clap_tool.py build/clapjack`: `--scan` with Kars, a text file and a library that crashes in its entry
   (built with cc: each an error line, the rest listed), `--describe` of Kars and OB-Xf (which logs to stdout), a
-  missing plugin, `params` against `--describe`.
+  missing plugin, `params` against `--describe` and the end lines, the notes of Kars and Surge XT, Surge XT's rescan
+  after a preset load (`#PAR> changed info` with its 9 renamed parameters).
 - `test/test_clap_mpe.py build/clapjack PATH/clap-plugins.clap`: free-audio's Synth (CLAP notes alone) plays a channel's
   bend, an MPE member's bend (48 semitones' range) and a master's bend sent before the note at the right pitch, and
   still sounds after 400 notes in under a second (NOTE_END frees the ids). `cargo test` covers the rules one by one.

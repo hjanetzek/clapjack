@@ -213,8 +213,10 @@ check("order port: quit, status 0", meta.quit() == 0, "")
 
 gain = Clapjack("cjgain", "com.github.free-audio.clap.gain")
 gain.cmd("presets")
-# The list ends with the host-side presets, none here: read until it stops (clapjack lists in URI order)
-listed = [l for l in gain.lines(None, 3.0) if l.startswith("#PRS>")]
+# Until its end line (#PRS> end N; clapjack lists in URI order)
+got = gain.lines(lambda l: l.startswith("#PRS> end "), 10.0)
+listed = [l for l in got if l.startswith("#PRS>") and not l.startswith("#PRS> end ")]
+check("gain: the list ends with its count", got[-1:] == ["#PRS> end 3"], got[-2:])
 names = sorted(l.rsplit(" (", 1)[1].rstrip(")") for l in listed)
 check("gain: presets lists its built-in ones", names == ["Boost 6.5", "Quiet", "Unity"], listed)
 check("gain: as clap-preset: URIs", all(l.split()[1].startswith("clap-preset:") for l in listed), listed)

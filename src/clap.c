@@ -341,10 +341,9 @@ jalv_clap_update(Jalv* const jalv)
 
   // The plugin rescanned its parameters' description: the host is told (#PAR> changed; params gives the new
   // one). The controls stay those clapjack loaded until it runs again.
-  if (clapjack_params_changed(clap->plugin)) {
-    fprintf(stdout, "#PAR> changed\n");
-    fflush(stdout);
-  }
+  // What a rescan changed (#PAR> changed all|info|text …), after what this process printed so far
+  fflush(stdout);
+  clapjack_params_report(clap->plugin);
 
   // What the plugin reported, then what changed otherwise (a preset or state load): a #CTR> line each, and
   // none for a value the host set itself (the control has it already)
@@ -402,12 +401,15 @@ void
 jalv_clap_print_params(Jalv* const jalv)
 {
   static char    line[1U << 16U];
-  const uint32_t n = clapjack_param_list_count(jalv->process.clap->plugin);
+  const uint32_t n       = clapjack_param_list_count(jalv->process.clap->plugin);
+  uint32_t       printed = 0U;
   for (uint32_t i = 0U; i < n; ++i) {
     if (clapjack_param_json(jalv->process.clap->plugin, i, line, sizeof(line)) > 0U) {
       fprintf(stdout, "#PAR> %s\n", line);
+      ++printed;
     }
   }
+  fprintf(stdout, "#PAR> end %u\n", printed); // also for none: the host knows the list is complete
   fflush(stdout);
 }
 
@@ -418,13 +420,16 @@ jalv_clap_print_presets(Jalv* const jalv)
   char* const           bases  = preset_bases();
   const uint32_t        n      = clapjack_preset_count(plugin, bases);
   free(bases);
-  char uri[4096];
-  char name[1024];
+  char     uri[4096];
+  char     name[1024];
+  uint32_t printed = 0U;
   for (uint32_t i = 0U; i < n; ++i) {
     if (clapjack_preset(plugin, i, uri, sizeof(uri), name, sizeof(name))) {
       fprintf(stdout, "#PRS> %s (%s)\n", uri, name);
+      ++printed;
     }
   }
+  fprintf(stdout, "#PRS> end %u\n", printed); // also for none: the host knows the list is complete
   fflush(stdout);
 }
 

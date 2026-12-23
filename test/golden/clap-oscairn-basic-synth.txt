@@ -36,6 +36,7 @@ bypass=0
 #PRS> clap-preset:1:#pressure-swell (Pressure swell)
 #PRS> clap-preset:1:#square-vibrato (Square vibrato)
 #PRS> clap-preset:1:#warm (Warm)
+#PRS> end 5
 === set 0 0.25
 === 1=0.5
 === controls

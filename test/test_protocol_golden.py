@@ -83,9 +83,9 @@ CLAP = "/usr/lib/clap"
 OSCAIRN = "$OSCAIRN_PLUGINS"
 
 
-def clap_case(name, plugin, commands, *opts):
+def clap_case(name, plugin, commands, *opts, presets=True):
     state = f"/tmp/jalv-golden-{name}-state"
-    return (name, plugin, [], ["controls", "monitors", "presets", *commands, "set nosuch 1", "bogus",
+    return (name, plugin, [], ["controls", "monitors", *(["presets"] if presets else []), *commands, "set nosuch 1", "bogus",
                                f"save state {state}", f"load state {state}", "sleep", "bypass 1", "bypass 0",
                                f"load state {BAD_DIR}"], *opts)
 
@@ -103,10 +103,14 @@ CASES += [
     # Its get_factory gives its plugin factory for every id: no preset discovery (patches/0003), no crash
     clap_case("clap-spectmorph", f"{CLAP}/SpectMorph.clap#org.spectmorph.clap.SpectMorph", ["set 0 0.25", "controls"]),
     clap_case("clap-surge-xt", f"{CLAP}/Surge XT.clap#org.surge-synth-team.surge-xt",
-              # (a load of Surge's took longer than two settles once, under the other tests' load)
+              # (a load of Surge's took longer than two settles once, under the other tests' load). No presets list:
+              # Surge's own discovery leaves out 7 of its 637 factory presets, and once a different 7
               ["set 0 0.25", "preset clap-preset:0:/usr/share/surge-xt/patches_factory/Basses/Bass%201.fxp#", "sleep",
-               "sleep", "controls"]),
+               "sleep", "controls"], presets=False),
 ]
+
+# The end lines of a CLAP plugin's answers (CLAPJACK.md)
+END_LINES = {"presets": "#PRS> end ", "params": "#PAR> end "}
 
 # stderr lines that belong to the output (errors), the rest is jalv's log
 ERROR_PREFIXES = ("error:",)
@@ -175,6 +179,15 @@ def run_case(jalv, uri, args, commands, settle, opts):
             proc.stdin.flush()
         except BrokenPipeError:
             break  # jalv ended (crashed): its exit status ends the output
+        # A CLAP plugin's lists end with a count line: the whole answer, however long it takes (Surge XT's 600-odd
+        # presets came past the settle time)
+        end = END_LINES.get(command) if "#" in uri else None
+        deadline = time.monotonic() + 15
+        while end and time.monotonic() < deadline:
+            with lock:
+                if any(line.startswith(end) for line in lines):
+                    break
+            time.sleep(0.02)
         time.sleep(settle)
         with lock:
             out += lines

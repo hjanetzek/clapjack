@@ -149,11 +149,48 @@ fn describe(spec: &str) -> i32 {
     };
     let (id, name) = instance.descriptor(|d| (d.id.to_string_lossy().into_owned(), d.name.to_string_lossy().into_owned()));
     let count = instance.parameters(|p| p.len());
-    let _ = writeln!(out, "{}", json::object(&[("plugin", json::string(&id)), ("name", json::string(&name)), ("params", count.to_string())]));
+    let per_note = instance.parameters(|ps| ps.iter().filter(|p| p.flags & CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID != 0).count());
+    let _ = writeln!(
+        out,
+        "{}",
+        json::object(&[
+            ("plugin", json::string(&id)),
+            ("name", json::string(&name)),
+            ("params", count.to_string()),
+            ("notes", notes(instance.note_input_ports(), instance.note_dialects(0))),
+            ("per_note_params", per_note.to_string()),
+        ])
+    );
     for index in 0..count {
         let _ = writeln!(out, "{}", param_line(&instance, index));
     }
     0
+}
+
+/// The note input the plugin's JACK MIDI goes to (its first): its dialects, and who reads MPE: "host" (clapjack: the port
+/// prefers CLAP notes, MPE becomes note ids and expressions, mpe.rs), "plugin" (it takes MIDI as MPE itself) or null
+/// (MIDI alone: MPE's channels are plain channels to it). null without note inputs. CLAP has no declaration of which
+/// note expressions a plugin reads.
+pub fn notes(inputs: u32, dialects: Option<(u32, u32)>) -> String {
+    use clap_sys::ext::note_ports::*;
+    let Some((supported, preferred)) = dialects.filter(|_| inputs > 0) else { return "null".into() };
+    let names = |bits: u32| {
+        [(CLAP_NOTE_DIALECT_CLAP, "clap"), (CLAP_NOTE_DIALECT_MIDI, "midi"), (CLAP_NOTE_DIALECT_MIDI_MPE, "midi-mpe"), (CLAP_NOTE_DIALECT_MIDI2, "midi2")]
+            .into_iter()
+            .filter(move |(b, _)| bits & b != 0)
+            .map(|(_, n)| json::string(n))
+    };
+    let mpe = match crate::mpe::Mode::of(Some((supported, preferred))) {
+        crate::mpe::Mode::Clap { .. } => json::string("host"),
+        crate::mpe::Mode::Raw if supported & CLAP_NOTE_DIALECT_MIDI_MPE != 0 => json::string("plugin"),
+        crate::mpe::Mode::Raw => "null".into(),
+    };
+    json::object(&[
+        ("inputs", inputs.to_string()),
+        ("supported", json::array(names(supported))),
+        ("preferred", names(preferred).next().unwrap_or_else(|| "null".into())),
+        ("mpe", mpe),
+    ])
 }
 
 /// One parameter, as `--describe` and the `params` command give it
@@ -206,6 +243,16 @@ mod tests {
 
     fn f(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn note_dialects_and_who_reads_mpe() {
+        use clap_sys::ext::note_ports::*;
+        let (clap, midi, mpe) = (CLAP_NOTE_DIALECT_CLAP, CLAP_NOTE_DIALECT_MIDI, CLAP_NOTE_DIALECT_MIDI_MPE);
+        assert_eq!(notes(1, Some((clap | midi, clap))), r#"{"inputs":1,"supported":["clap","midi"],"preferred":"clap","mpe":"host"}"#);
+        assert_eq!(notes(1, Some((midi | mpe, mpe))), r#"{"inputs":1,"supported":["midi","midi-mpe"],"preferred":"midi-mpe","mpe":"plugin"}"#);
+        assert_eq!(notes(1, Some((midi, midi))), r#"{"inputs":1,"supported":["midi"],"preferred":"midi","mpe":null}"#);
+        assert_eq!(notes(0, None), "null");
     }
 
     #[test]

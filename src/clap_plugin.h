@@ -104,7 +104,7 @@ clapjack_latency(const ClapjackPlugin* plugin);
 int
 clapjack_tool(int argc, const char* const* argv);
 
-/// The plugin's parameters now (clapjack_param_json's; they change when clapjack_params_changed says so)
+/// The plugin's parameters now (clapjack_param_json's; they change when clapjack_params_report tells)
 uint32_t
 clapjack_param_list_count(const ClapjackPlugin* plugin);
 
@@ -113,9 +113,11 @@ clapjack_param_list_count(const ClapjackPlugin* plugin);
 size_t
 clapjack_param_json(const ClapjackPlugin* plugin, uint32_t index, char* out, size_t size);
 
-/// Whether the parameters' description changed since the plugin was loaded or this last said so
-bool
-clapjack_params_changed(const ClapjackPlugin* plugin);
+/// What a rescan of the plugin's parameters changed since it was loaded or this last reported, printed to
+/// stdout (#PAR> changed all|info|text, the changed parameters' lines, #PAR> end N); nothing when nothing
+/// changed. Flush stdout first.
+void
+clapjack_params_report(const ClapjackPlugin* plugin);
 
 /// Note ports of a direction (notes and MIDI)
 uint32_t
