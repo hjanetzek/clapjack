@@ -151,8 +151,8 @@ properties, with their rules:
 - A state or preset stores what the plugin has: the automated value, as an LV2 property's. `base` does nothing for
   a parameter the automation drives (as for a property).
 
-Not yet (see the plan's milestones): TPI_MOD as CLAP modulation, CLAP's state-context for presets, MPE, the
-plugin's own window (`ui`), SysEx, block lengths beyond the one the plugin was made for.
+Not yet: TPI_MOD as CLAP modulation, CLAP's state-context for presets, the plugin's own window (`ui`), SysEx, block
+lengths beyond the one the plugin was made for, CLAP's thread-pool for plugins that process voices in parallel.
 
 ## Tests
 
@@ -183,7 +183,10 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   capture latency in JACK; the order port and the ports' JACK metadata; Gain's built-in presets listed as
   clap-preset: URIs and loaded.
 - `cargo test` in `rust/`: the C interface, presets and states on disk, and real plugins played on an audio thread
-  (`rust/tests/play.rs`; `CLAPJACK_TEST_PLUGINS` to name others).
+  (`rust/tests/play.rs`; `CLAPJACK_TEST_PLUGINS` to name others). `rust/tests/allocation.rs` counts the audio
+  thread's allocations (a counting global allocator) and asserts none: clapjack_process and clapjack_output_events
+  around a stand-in plugin (Oscairn's, nothing loaded), the MPE translation, and the real plugins after 32 warm-up
+  blocks (a plugin's own allocations count there too).
 
 The LV2 tests of ZYNTHIAN.md still apply. `LV2_PATH` must not name `build/test` itself (lilv crashes on meson's
 `*.p` directories there): use a directory of links to `build/test/*.lv2`.

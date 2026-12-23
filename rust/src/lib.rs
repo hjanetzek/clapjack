@@ -146,6 +146,12 @@ impl ClapjackPluginImpl {
             return Err("invalid sample rate or block size".into());
         }
         let instance = Instance::load(path, id, rate, max_frames, false, 0).map_err(|f| f.message)?;
+        Ok(ClapjackPluginImpl::from_instance(instance, rate, max_frames))
+    }
+
+    /// clapjack's plugin around an Instance (one clapjack_load made, or a stand-in for a test): for clapjack_process and
+    /// the other functions through Box::into_raw. `rate` and `max_frames` as the Instance was made for.
+    pub fn from_instance(instance: Instance, rate: f64, max_frames: u32) -> ClapjackPluginImpl {
         let (id, name, vendor) = instance.descriptor(|d| (d.id.clone(), d.name.clone(), d.vendor.clone()));
         let ports = |input: bool| instance.ports(input, |p| p.iter().map(|p| AudioPort { name: p.name.clone(), channels: p.channels }).collect());
         let (inputs, outputs) = (ports(true), ports(false));
@@ -153,7 +159,7 @@ impl ClapjackPluginImpl {
         let (note_inputs, note_outputs) = (instance.note_input_ports(), instance.note_output_ports());
         let notes = mpe::NoteIn::new(mpe::Mode::of(instance.note_dialects(0)), rate);
         let seen = params::Seen::new(&instance);
-        Ok(ClapjackPluginImpl {
+        ClapjackPluginImpl {
             instance,
             id,
             name,
@@ -169,7 +175,7 @@ impl ClapjackPluginImpl {
             plugin_presets: Mutex::new(None),
             listed: Mutex::new(Vec::new()),
             params_seen: Mutex::new(seen),
-        })
+        }
     }
 
     fn port(&self, input: bool, port: u32) -> Option<&AudioPort> {

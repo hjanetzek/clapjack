@@ -48,10 +48,14 @@ pub fn write_info(dir: &Path, info: &PresetInfo) -> io::Result<()> {
     fs::write(dir.join(PRESET_FILE), text)
 }
 
-/// The preset.txt of `dir`, if it has one (at most 64 KiB read).
+const MAX_INFO_BYTES: u64 = 65536;
+
+/// The preset.txt of `dir`, if it has one (at most 64 KiB read: the file is outside input).
 pub fn read_info(dir: &Path) -> Option<PresetInfo> {
-    let text = fs::read(dir.join(PRESET_FILE)).ok()?;
-    let text = String::from_utf8_lossy(&text[..text.len().min(65536)]).into_owned();
+    use std::io::Read;
+    let mut text = Vec::new();
+    fs::File::open(dir.join(PRESET_FILE)).ok()?.take(MAX_INFO_BYTES).read_to_end(&mut text).ok()?;
+    let text = String::from_utf8_lossy(&text).into_owned();
     let mut info = PresetInfo::default();
     for l in text.lines() {
         match l.split_once('=') {
@@ -127,8 +131,9 @@ pub fn uri_dir(uri: &str) -> Option<PathBuf> {
     let mut i = 0;
     while i < path.len() {
         if path[i] == b'%' {
-            let hex = std::str::from_utf8(path.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
+            // Two hex digits (from_str_radix alone would take "+f")
+            let hex = path.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit))?;
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
             i += 3;
         } else {
             out.push(path[i]);
@@ -196,6 +201,8 @@ mod tests {
         assert_eq!(uri_dir(&uri).as_deref(), Some(dir));
         assert_eq!(uri_dir("file:///plain/dir/").as_deref(), Some(Path::new("/plain/dir")));
         assert_eq!(uri_dir("file:///broken%2"), None);
+        assert_eq!(uri_dir("file:///signed%+f"), None);
+        assert_eq!(uri_dir("file:///signed%-1"), None);
         assert_eq!(uri_dir("clap-preset:0:x#"), None);
     }
 
