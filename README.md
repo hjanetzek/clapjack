@@ -1,10 +1,10 @@
 clapjack
 ========
 
-clapjack is jalv (zynthian's fork, branch `ease-1.10`, see [ZYNTHIAN.md](ZYNTHIAN.md)) that also hosts **CLAP**
+clapjack is jalv (zynthian-ease's fork, branch `ease-1.10`, see [ZYNTHIAN.md](ZYNTHIAN.md)) that also hosts **CLAP**
 plugins, through the CLAP host of [Oscairn](https://github.com/oscairn/oscairn) (`third_party/oscairn`, a Rust crate
 imported by `tools/import-oscairn.sh`, with clapjack's patches in `patches/`). It speaks the same line protocol as
-zynthian's jalv, so zynthian's CLAP engine works like its jalv engine. LV2 plugins run as in jalv.
+zynthian-ease's jalv, so zynthian-ease's CLAP engine works like its jalv engine. LV2 plugins run as in jalv.
 
     meson setup build -Dclap=enabled     # needs cargo; nothing from crates.io (builds offline)
     ninja -C build
@@ -15,9 +15,9 @@ zynthian's jalv, so zynthian's CLAP engine works like its jalv engine. LV2 plugi
 With `-Dclap=enabled` meson builds `clapjack` beside `jalv`; jalv, its JACK internal client and GUI programs are built
 without the CLAP host and stay as they are. A CLAP plugin gets:
 
-- jalv's zynthian protocol: controls (the CLAP parameters), `#CTR>` echoes, presets (the plugin's own through CLAP
+- jalv's zynthian-ease protocol: controls (the CLAP parameters), `#CTR>` echoes, presets (the plugin's own through CLAP
   preset discovery, and host-side ones), `save`/`load state`, bypass, the order port, JACK metadata;
-- timed automation from zynthian's shared-memory rings, frame-accurate, ramps every 32 frames;
+- timed automation from zynthian-ease's shared-memory rings, frame-accurate, ramps every 32 frames;
 - JACK MIDI as CLAP notes with note ids and MPE as note expressions (both zones, bend ranges, master values), and
   the plugin's voice ends back as `#NOTE> end` lines;
 - its latency reported to JACK; parameter rescans reported by kind (`#PAR> changed all|info|text`);
