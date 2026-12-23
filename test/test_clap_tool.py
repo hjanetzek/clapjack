@@ -14,7 +14,8 @@ zynthian's CLAP engine builds its caches from:
   (OB-Xf logs its start) doesn't spoil it; a missing plugin is an error line and exit status 1.
 - the `params` command of a running clapjack: `#PAR>` lines with the same JSON as --describe's, then `#PAR> end N`;
   `presets` ends with `#PRS> end N` (Kars has none: `#PRS> end 0`);
-- the plugin line's note dialects (Kars takes MIDI; Surge XT prefers CLAP notes, so clapjack reads MPE for it);
+- the plugin line's note dialects (Kars takes MIDI; Surge XT prefers CLAP notes, so clapjack reads MPE for it) and its
+  editor (Kars none; Surge XT's embeds in X11 only, asked whatever the display: the test runs without one too);
 - Surge XT renames 9 parameters after loading a factory preset: `#PAR> changed info`, those 9 lines, `#PAR> end 9`.
 
 Also `-V` and `-h`: clapjack's texts, status 0. Needs a JACK server (for `params`), cc, and Arch's dpf-plugins-clap (Kars), ob-xf-clap and surge-xt-clap.
@@ -121,6 +122,7 @@ try:
           d.returncode == 0 and isinstance(head, dict) and head.get("plugin") == "studio.kx.distrho.Kars"
           and head.get("params") == len(rows) - 1 == 3, d.stdout[:500])
     params = rows[1:]
+    check("describe Kars: no editor (gui null)", "gui" in head and head["gui"] is None, head.get("gui", "missing"))
     check("describe Kars: its notes are MIDI (no MPE for it)",
           head.get("notes", {}).get("preferred") == "midi" and head["notes"].get("mpe") is None, head.get("notes"))
     sustain = params[0] if params else {}
@@ -156,6 +158,8 @@ try:
         d = subprocess.run([clapjack, "--describe", SURGE], capture_output=True, text=True, timeout=120)
         head = lines(d.stdout)[0] if d.stdout else {}
         notes = head.get("notes") or {}
+        check("describe Surge XT: an editor embedded in X11, none floating, none in Wayland",
+              head.get("gui") == {"x11": True, "x11_floating": False, "wayland": False, "wayland_floating": False}, head.get("gui"))
         check("describe Surge XT: prefers CLAP notes, clapjack reads MPE for it, per-note parameters",
               notes.get("preferred") == "clap" and notes.get("mpe") == "host" and head.get("per_note_params", 0) > 0, head)
         p = subprocess.Popen([clapjack, "-n", "cjsurge", SURGE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

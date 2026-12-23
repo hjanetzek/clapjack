@@ -123,7 +123,10 @@ Without a plugin or JACK, one JSON object per line on stdout; zynthian's CLAP en
   expressions (see Notes and MPE). `plugin` means it takes MPE as MIDI itself. null means MIDI only, so MPE's
   channels are plain channels to it. CLAP has no declaration of which note expressions a plugin reads; with `host`
   it gets tuning, pressure and brightness. `per_note_params` counts its parameters modulatable per note id. These
-  need the plugin loaded, so `--scan` (which only reads the library's descriptors) doesn't give them.
+  need the plugin loaded, so `--scan` (which only reads the library's descriptors) doesn't give them. `gui` is the
+  plugin's editor: null without one, else which window APIs it supports, asked of the plugin whatever the display
+  (`{"x11":true,"x11_floating":false,"wayland":false,"wayland_floating":false}` for OB-Xf); `ui show` shows it where
+  `x11` or `x11_floating` is true and there is an X display.
 
   A parameter's line:
 

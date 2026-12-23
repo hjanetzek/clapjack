@@ -159,6 +159,7 @@ fn describe(spec: &str) -> i32 {
             ("params", count.to_string()),
             ("notes", notes(instance.note_input_ports(), instance.note_dialects(0))),
             ("per_note_params", per_note.to_string()),
+            ("gui", gui(instance.gui_support())),
         ])
     );
     for index in 0..count {
@@ -190,6 +191,18 @@ pub fn notes(inputs: u32, dialects: Option<(u32, u32)>) -> String {
         ("supported", json::array(names(supported))),
         ("preferred", names(preferred).next().unwrap_or_else(|| "null".into())),
         ("mpe", mpe),
+    ])
+}
+
+/// The plugin's editor (CLAP gui): which window APIs it supports, asked of the plugin (embedded or floating, X11 or
+/// Wayland); null without one. clapjack shows it (`ui show`) where `x11` or `x11_floating` is true.
+pub fn gui(support: Option<[bool; 4]>) -> String {
+    let Some([x11, x11_floating, wayland, wayland_floating]) = support else { return "null".into() };
+    json::object(&[
+        ("x11", json::boolean(x11)),
+        ("x11_floating", json::boolean(x11_floating)),
+        ("wayland", json::boolean(wayland)),
+        ("wayland_floating", json::boolean(wayland_floating)),
     ])
 }
 
@@ -253,6 +266,12 @@ mod tests {
         assert_eq!(notes(1, Some((midi | mpe, mpe))), r#"{"inputs":1,"supported":["midi","midi-mpe"],"preferred":"midi-mpe","mpe":"plugin"}"#);
         assert_eq!(notes(1, Some((midi, midi))), r#"{"inputs":1,"supported":["midi"],"preferred":"midi","mpe":null}"#);
         assert_eq!(notes(0, None), "null");
+    }
+
+    #[test]
+    fn gui_support_as_json() {
+        assert_eq!(gui(None), "null");
+        assert_eq!(gui(Some([true, false, false, false])), r#"{"x11":true,"x11_floating":false,"wayland":false,"wayland_floating":false}"#);
     }
 
     #[test]
