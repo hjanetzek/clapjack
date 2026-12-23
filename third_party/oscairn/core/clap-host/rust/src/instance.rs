@@ -219,6 +219,14 @@ impl Instance {
         let h = self.h();
         h.sounds.get().map_or(0, |x| h.live().call(x.capacity, ()))
     }
+    /// Which window APIs the plugin's editor supports (embedded X11, floating X11, embedded Wayland, floating Wayland),
+    /// asked of the plugin; None without an editor. Main thread.
+    pub fn gui_support(&self) -> Option<[bool; 4]> {
+        if !main(&self.0) {
+            return None;
+        }
+        host::gui_support(self.h())
+    }
     pub fn has_window(&self) -> bool {
         !self.0.gui_api.get().is_null()
     }

@@ -1825,6 +1825,17 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
     s.gui_visible.store(true, SeqCst);
     Ok(())
 }
+/// Which window APIs the plugin's editor supports, asked of the plugin (whatever this host can show here): embedded
+/// in X11, floating in X11, embedded in Wayland, floating in Wayland; None without an editor. The main thread's.
+pub fn gui_support(s: H) -> Option<[bool; 4]> {
+    let g = s.gui.get()?;
+    if s.plugin.get().is_null() {
+        return None;
+    }
+    let p = s.live();
+    let ask = |api: &CStr, floating: bool| p.call(g.is_api_supported, (api.as_ptr(), floating));
+    Some([ask(CLAP_WINDOW_API_X11, false), ask(CLAP_WINDOW_API_X11, true), ask(CLAP_WINDOW_API_WAYLAND, false), ask(CLAP_WINDOW_API_WAYLAND, true)])
+}
 /// The editor hidden with its window, kept for the next show (CLAP's hide). The main thread's.
 pub fn hide_gui(s: H) {
     s.gui_visible.store(false, SeqCst);

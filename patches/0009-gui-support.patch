@@ -1,0 +1,48 @@
+Instance::gui_support(): which window APIs a plugin's editor supports
+
+Asked of the plugin (clap.gui's is_api_supported: embedded and floating, X11
+and Wayland), whatever this host can show here: a host describing a plugin
+without a display (clapjack --describe for zynthian's caches) can tell
+whether it has an editor at all and where it could show it.
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
+index 8f447f5..01146da 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/host.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
+@@ -1825,6 +1825,17 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
+     s.gui_visible.store(true, SeqCst);
+     Ok(())
+ }
++/// Which window APIs the plugin's editor supports, asked of the plugin (whatever this host can show here): embedded
++/// in X11, floating in X11, embedded in Wayland, floating in Wayland; None without an editor. The main thread's.
++pub fn gui_support(s: H) -> Option<[bool; 4]> {
++    let g = s.gui.get()?;
++    if s.plugin.get().is_null() {
++        return None;
++    }
++    let p = s.live();
++    let ask = |api: &CStr, floating: bool| p.call(g.is_api_supported, (api.as_ptr(), floating));
++    Some([ask(CLAP_WINDOW_API_X11, false), ask(CLAP_WINDOW_API_X11, true), ask(CLAP_WINDOW_API_WAYLAND, false), ask(CLAP_WINDOW_API_WAYLAND, true)])
++}
+ /// The editor hidden with its window, kept for the next show (CLAP's hide). The main thread's.
+ pub fn hide_gui(s: H) {
+     s.gui_visible.store(false, SeqCst);
+diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+index 249f8eb..600f892 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+@@ -219,6 +219,14 @@ impl Instance {
+         let h = self.h();
+         h.sounds.get().map_or(0, |x| h.live().call(x.capacity, ()))
+     }
++    /// Which window APIs the plugin's editor supports (embedded X11, floating X11, embedded Wayland, floating Wayland),
++    /// asked of the plugin; None without an editor. Main thread.
++    pub fn gui_support(&self) -> Option<[bool; 4]> {
++        if !main(&self.0) {
++            return None;
++        }
++        host::gui_support(self.h())
++    }
+     pub fn has_window(&self) -> bool {
+         !self.0.gui_api.get().is_null()
+     }
