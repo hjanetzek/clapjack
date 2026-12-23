@@ -16,6 +16,9 @@ option('clap', type: 'feature', value: 'disabled',
 option('clap_gtk', type: 'feature',
        description: 'clapjack: GTK 3 windows for CLAP plugin editors (--gui gtk), beside its own X11 ones')
 
+option('x11_ui', type: 'feature',
+       description: 'Console jalv: the plugin\'s X11 UI in a window of its own (--x11-ui; needs libX11)')
+
 option('gtk3', type: 'feature',
        description: 'Build Gtk3 GUI')
 

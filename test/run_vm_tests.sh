@@ -58,8 +58,12 @@ run clap_threads test/test_clap_threads.py build/clapjack
 if [ -z "${DISPLAY:-}" ] && command -v Xvfb > /dev/null; then
     pgrep -f "Xvfb :99" > /dev/null || { setsid Xvfb :99 -screen 0 1600x1000x24 > /tmp/xvfb.log 2>&1 < /dev/null & sleep 1; }
     DISPLAY=:99 run clap_gui test/test_clap_gui.py build/clapjack
+    DISPLAY=:99 run lv2_x11_ui_jalv test/test_x11_ui_e2e.py build/jalv
+    DISPLAY=:99 run lv2_x11_ui_clapjack test/test_x11_ui_e2e.py build/clapjack
 else
     run clap_gui test/test_clap_gui.py build/clapjack
+    run lv2_x11_ui_jalv test/test_x11_ui_e2e.py build/jalv
+    run lv2_x11_ui_clapjack test/test_x11_ui_e2e.py build/clapjack
 fi
 if [ -n "$bundle" ]; then
     run clap_plugins test/test_clap_plugins.py build/clapjack "$bundle"

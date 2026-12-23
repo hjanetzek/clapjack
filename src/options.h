@@ -34,6 +34,7 @@ typedef struct {
   int      jack_metadata;   ///< Set JACK port metadata (order, pretty name, CV type)
   int      threads;         ///< clapjack: helper threads of CLAP's thread-pool (--threads N), 0: none
   char*    clap_gui;        ///< clapjack: the plugin windows' kind (--gui x11|gtk), NULL: x11
+  int      x11_ui;          ///< zynthian: the plugin's X11 UI in a window of the console's (--x11-ui)
   int      unset_default;   ///< Preset loads set the controls the preset lacks to their defaults (-D)
   int      hide_ui;         ///< GTK: start with the window hidden, closing hides it (-H)
   char*    bundles;         ///< Bundle directories to load instead of LV2_PATH (zynthian)

@@ -10,13 +10,14 @@ zynthian parts sit in their own files with small hooks in upstream's:
 | src/automation.c, .h, src/tpi.h | timed automation from a shared memory area (rings per writer) |
 | src/jack.c | hooks: automation in the process callback, soft bypass, the order port, `--jack-metadata` |
 | src/console/jalv_console.c, src/gtk/jalv_gtk.c | options, the command reading, `-H` (GTK) |
+| src/console/x11_ui.c | the console's X11 window for a plugin's own X11 UI (`--x11-ui`), without GTK |
 | src/clap.c, .h, src/clap_none.c, rust/, third_party/oscairn/ | clapjack (`-Dclap=enabled`): the same program hosting CLAP plugins too, see [CLAPJACK.md](CLAPJACK.md); jalv itself is built without it |
 
 ## The protocol
 
 Commands (one per line): `set INDEX|SYMBOL VALUE`, `SYMBOL=VALUE`, `base INDEX|SYMBOL VALUE`, `controls`, `monitors`,
 `presets`, `preset`/`presetd`/`presetn URI`, `save preset [BANK_URI,]LABEL`, `save state DIR`,
-`load state PATH`, `bypass 0|1`, `ui show|hide|toggle` (GTK), `at`/`ramp`/`release`/`automation
+`load state PATH`, `bypass 0|1`, `ui show|hide|toggle` (GTK, and the console with `--x11-ui`), `at`/`ramp`/`release`/`automation
 stats` (timed automation), `help`, `quit`. INDEX is the control's index (ports, then properties),
 not the port index.
 
@@ -48,6 +49,26 @@ stderr), and `save state`/`load state` with `error: invalid command` if it lacks
 Options beyond upstream's: `-B DIRS`, `-D`, `--automation-fd FD`, `--automation-shm NAME`,
 `--automation-order`, `--jack-metadata`, GTK `-H`. Upstream's `-l` is the block length (the old
 fork's `-l DIR` load state is gone: the positional PLUGIN_STATE takes a state or preset).
+
+## X11 UIs in the console (`--x11-ui`)
+
+Most LV2 UIs are X11 ones (`ui:X11UI`: DPF's, JUCE's, x42's; 111 bundles on a desktop here, against 7
+GTK 2 and 5 Qt ones): they need an X11 parent window, nothing of GTK's. With `--x11-ui` the console jalv shows such a UI
+in a plain X11 window of its own on `ui show` (`ui hide`, `ui toggle`), answered `#GUI> shown|hidden` as jalv.gtk3 -H's,
+the person's close said as hidden. GTK isn't loaded: a jalv.gtk3 costs about 40 MB and 4 threads more per instance,
+also with its window hidden.
+
+- The UI is the window's child (`ui:parent`; suil instantiates an X11 UI for an X11 host natively, no wrapper); its
+  size comes by `ui:resize` (the host's feature, given the UI), else its own window's geometry; a resizable UI's
+  `ui:resize` interface is told the person's resizes. Its events run in its idle call (`ui:idleInterface`), from the
+  console's loop at about 30 Hz while it's shown (15 Hz otherwise).
+- Hidden, the UI is freed (as jalv.gtk3 -H's lazy UI), made again with the current values when shown (the port
+  values, then a patch:Get for its properties; no `#CTR>` lines for them).
+- An X error is said (`X error …, ignored`), not fatal; the window manager's atoms are made at the connection (some
+  UIs look them up only if they exist: JUCE's gave BadAtom without a manager); a UI's window is moved out of ours
+  before ours goes (as GDK moves a foreign child).
+- Built with libX11 (meson's `x11_ui`, auto); without it `--x11-ui` is accepted and `ui show` answers
+  `error: no plugin window: …`. A plugin whose UI is a GTK or Qt one has none here (jalv.gtk3, jalv.qt5/6 for it).
 
 ## Threads: commands run in the main thread
 
@@ -84,5 +105,6 @@ zynthian can pass `-b BYTES`.
 `meson test` (with `-Dtests=enabled`): symap, the tpi ring and time mapping. By hand, with a JACK
 server (`LV2_PATH=build/test` for the test plugins): test_protocol_golden.py (`--gtk` for
 jalv.gtk3), test_automation_e2e.py, test_concurrent_close_e2e.py, test_bypass_e2e.py,
-test_bypass_events_e2e.py, test_locale_e2e.py (de_DE.UTF-8), test_latency_e2e.py (x42-plugins' dpl:
+test_bypass_events_e2e.py, test_locale_e2e.py (de_DE.UTF-8), test_x11_ui_e2e.py (an X display, Xvfb will do; Nekobi,
+Surge XT, x42's dpl: shown, hidden, the person's close, shown again, no X error), test_latency_e2e.py (x42-plugins' dpl:
 the plugin's latency on its outputs' capture and its inputs' playback latency), measure_command_block.py.

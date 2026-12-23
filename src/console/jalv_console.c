@@ -17,6 +17,7 @@
 #include "../clap.h"
 #include "../clap_plugin.h"
 #include "../zynthian.h"
+#include "x11_ui.h"
 
 #include <lilv/lilv.h>
 #include <lv2/atom/forge.h>
@@ -56,6 +57,9 @@ typedef struct {
   int a;          ///< Argument index
 } OptionsState;
 
+/// zynthian: --x11-ui given and built
+static bool console_x11_ui = false;
+
 static int
 print_usage(const char* name, bool error)
 {
@@ -88,6 +92,7 @@ print_usage(const char* name, bool error)
           "  --automation-shm NAME  Timed automation area: a POSIX shared memory object\n"
           "  --automation-order     Register the order port automation_in (no data)\n"
           "  --jack-metadata        Set JACK port metadata (order, pretty name, CV type)\n"
+          "  --x11-ui    The plugin's X11 UI in a window on \"ui show\" (ui show|hide|toggle)\n"
           "  -B DIRS     Load only these bundles (':'-separated), not LV2_PATH\n"
           "  -b BYTES    Buffer size for plugin <=> UI communication\n"
           "  -c SYM=VAL  Set control value (like \"vol=1.4\")\n"
@@ -252,6 +257,9 @@ parse_option(OptionsState* const state,
     opts->automation_order = true;
   } else if (!strcmp(opt, "--jack-metadata")) {
     opts->jack_metadata = true;
+  } else if (!strcmp(opt, "--x11-ui")) {
+    opts->x11_ui = true;
+    console_x11_ui = jalv_x11_ui_built();
 #ifdef JALV_CLAP
   } else if (!strcmp(opt, "--gui")) {
     free(opts->clap_gui);
@@ -320,7 +328,8 @@ jalv_frontend_init(Jalv* const jalv)
 const char*
 jalv_frontend_ui_type(void)
 {
-  return NULL;
+  // zynthian: with --x11-ui, the plugin's X11 UI (in a window of ours, on ui show)
+  return console_x11_ui ? LV2_UI__X11UI : NULL;
 }
 
 static void
@@ -543,7 +552,7 @@ run_custom_ui(Jalv* jalv)
 #if USE_SUIL
   const LV2UI_Idle_Interface* idle_iface = NULL;
   const LV2UI_Show_Interface* show_iface = NULL;
-  if (jalv->ui && jalv->opts.show_ui) {
+  if (jalv->ui && jalv->opts.show_ui && !jalv->opts.x11_ui) { // zynthian: --x11-ui shows it on "ui show"
     jalv_instantiate_ui(jalv, jalv_frontend_ui_type(), NULL);
     idle_iface = (const LV2UI_Idle_Interface*)suil_instance_extension_data(
       jalv->ui_instance, LV2_UI__idleInterface);
@@ -611,10 +620,17 @@ jalv_frontend_select_plugin(LilvWorld* const world)
   return NULL;
 }
 
-/// Upstream's commands (quit, help...) for lines zynthian's protocol doesn't know
+/// Upstream's commands (quit, help...) for lines zynthian's protocol doesn't know; with --x11-ui, ui show|hide|toggle
 static bool
 console_command(Jalv* const jalv, const char* const line)
 {
+  if (jalv->opts.x11_ui && !strncmp(line, "ui ", 3)) {
+    const char* const what = line + 3;
+    if (!strcmp(what, "show") || !strcmp(what, "hide") || !strcmp(what, "toggle")) {
+      jalv_x11_ui_show(jalv, !strcmp(what, "show") ? 1 : !strcmp(what, "hide") ? 0 : -1);
+      return false;
+    }
+  }
   return process_command(jalv, line) == COMMAND_QUIT;
 }
 
@@ -654,10 +670,13 @@ jalv_frontend_run(Jalv* jalv)
     while (!quit && zix_sem_try_wait(&jalv->done)) {
       struct pollfd fds[1] = {{STDIN_FILENO, POLLIN, 0}};
       // clapjack: with the plugin's window open, its events (and the plugin's timers and descriptors, in
-      // jalv_update) at about 60 Hz, ending early for a command
+      // jalv_update) at about 60 Hz; zynthian: with an LV2 plugin's X11 UI shown, its events and idle call at about
+      // 30 Hz; each ending early for a command
       const bool window = jalv_clap_window_shown(jalv) &&
                           clapjack_run_window_events(STDIN_FILENO, 1000 / 60);
-      const int rc = poll(fds, 1, window ? 0 : 1000 / CONSOLE_REFRESH_RATE);
+      const int rc = window               ? poll(fds, 1, 0)
+                     : jalv_x11_ui_shown() ? (jalv_x11_ui_run(jalv, STDIN_FILENO, 33) ? 1 : 0)
+                                           : poll(fds, 1, 1000 / CONSOLE_REFRESH_RATE);
       if (rc < 0) {
         quit = true;
       } else if (rc == 1) {
