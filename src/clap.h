@@ -39,6 +39,7 @@ typedef struct {
   uint32_t        n_params;  ///< Controls
   uint32_t        reported_latency; ///< The latency JACK was told of (UINT32_MAX: none yet)
   bool            threads_refused;  ///< The task helpers' refusal of real-time scheduling was logged
+  bool            window_shown;     ///< The plugin's window is open (#GUI> shown said)
 } JalvClap;
 
 /// Whether the plugin argument names a CLAP plugin: PATH.clap, or PATH.clap#ID
@@ -71,6 +72,18 @@ jalv_clap_set(Jalv* jalv, const void* control, double value);
 /// "params": a #PAR> line per parameter, its JSON description (as clapjack --describe gives it)
 void
 jalv_clap_print_params(Jalv* jalv);
+
+/// The GTK plugin windows (src/clap_gtk.c), NULL in a build without GTK
+const ClapjackWindowProvider*
+clapjack_gtk_windows(void);
+
+/// "ui show|hide|toggle": the plugin's own window, #GUI> shown|hidden (as jalv.gtk3's)
+void
+jalv_clap_ui(Jalv* jalv, const char* what);
+
+/// Whether the plugin's window is open (false for no CLAP plugin)
+bool
+jalv_clap_window_shown(const Jalv* jalv);
 
 /// "threads": #THR> helpers N requests R tasks T helped H blocks B block_us AVG max_us MAX (CLAP's
 /// thread-pool, --threads; the plugin's processed blocks and their mean and longest time)

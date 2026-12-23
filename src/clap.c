@@ -178,6 +178,18 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
     return -6;
   }
 
+  // The plugin windows' kind (--gui): GTK's from clap_gtk.c, before the plugin asks (at its init), else X11
+  if (jalv->opts.clap_gui && !strcmp(jalv->opts.clap_gui, "gtk")) {
+    const ClapjackWindowProvider* const gtk = clapjack_gtk_windows();
+    if (!gtk || !clapjack_set_window_provider(gtk)) {
+      jalv_log(&jalv->log, JALV_LOG_WARNING, "No GTK windows (not in this build, or no X display): X11 ones\n");
+    }
+  } else if (jalv->opts.clap_gui && strcmp(jalv->opts.clap_gui, "x11")) {
+    jalv_log(&jalv->log, JALV_LOG_ERR, "Unknown --gui %s (x11 or gtk)\n", jalv->opts.clap_gui);
+    free(path);
+    return -10;
+  }
+
   // CLAP's thread-pool: offered to the plugin when there are helpers (--threads N), so made before it
   if (jalv->opts.threads > 0) {
     if (!clapjack_set_threads((uint32_t)jalv->opts.threads)) {
@@ -327,6 +339,13 @@ take_value(const Jalv* const jalv, Control* const control, const double value)
   return true;
 }
 
+static void
+report_window(const bool shown)
+{
+  fprintf(stdout, "#GUI> %s\n", shown ? "shown" : "hidden");
+  fflush(stdout);
+}
+
 void
 jalv_clap_update(Jalv* const jalv)
 {
@@ -358,6 +377,12 @@ jalv_clap_update(Jalv* const jalv)
                JALV_LOG_WARNING,
                "Task threads refused real-time scheduling: the plugin's tasks run serially\n");
     }
+  }
+
+  // The person closed the plugin's window: said as jalv.gtk3 says it
+  if (clap->window_shown && !clapjack_window_open(clap->plugin)) {
+    clap->window_shown = false;
+    report_window(false);
   }
 
   // The voices the plugin ended: #NOTE> end ID KEY CHAN plugin|timeout (the host frees its voice), and the
@@ -455,6 +480,35 @@ jalv_clap_print_params(Jalv* const jalv)
   }
   fprintf(stdout, "#PAR> end %u\n", printed); // also for none: the host knows the list is complete
   fflush(stdout);
+}
+
+void
+jalv_clap_ui(Jalv* const jalv, const char* const what)
+{
+  JalvClap* const clap = jalv->process.clap;
+  bool            show = false;
+  if (!strcmp(what, "show")) {
+    show = true;
+  } else if (!strcmp(what, "toggle")) {
+    show = !clap->window_shown;
+  } else if (strcmp(what, "hide")) {
+    fprintf(stderr, "error: invalid command\n");
+    return;
+  }
+  char        error[512] = {0};
+  const char* title      = jalv->opts.name ? jalv->opts.name : clapjack_name(clap->plugin);
+  if (!clapjack_show_window(clap->plugin, show, title, error, sizeof(error))) {
+    fprintf(stderr, "error: no plugin window: %s\n", error);
+    show = false;
+  }
+  clap->window_shown = show && clapjack_window_open(clap->plugin);
+  report_window(clap->window_shown);
+}
+
+bool
+jalv_clap_window_shown(const Jalv* const jalv)
+{
+  return jalv->process.clap && jalv->process.clap->window_shown;
 }
 
 void

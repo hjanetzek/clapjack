@@ -14,6 +14,8 @@
 #include "../state.h"
 #include "../string_utils.h"
 #include "../types.h"
+#include "../clap.h"
+#include "../clap_plugin.h"
 #include "../zynthian.h"
 
 #include <lilv/lilv.h>
@@ -68,7 +70,8 @@ print_usage(const char* name, bool error)
           "PLUGIN_STATE can be an LV2 plugin/preset URI, or a path.\n"
           "  --scan      List the CLAP plugins under the paths (or CLAP_PATH's), as JSON lines\n"
           "  --describe  Describe a CLAP plugin and its parameters, as JSON lines\n"
-          "  --threads N Helper threads for a CLAP plugin's tasks (clap.thread-pool), default 0\n\n",
+          "  --threads N Helper threads for a CLAP plugin's tasks (clap.thread-pool), default 0\n"
+          "  --gui x11|gtk  The CLAP plugin's window (ui show): a plain X11 one, or GTK's\n\n",
           name,
           name,
           name);
@@ -250,6 +253,9 @@ parse_option(OptionsState* const state,
   } else if (!strcmp(opt, "--jack-metadata")) {
     opts->jack_metadata = true;
 #ifdef JALV_CLAP
+  } else if (!strcmp(opt, "--gui")) {
+    free(opts->clap_gui);
+    opts->clap_gui = jalv_strdup(parse_argument(state, argc, argv, 'g'));
   } else if (!strcmp(opt, "--threads")) {
     const long n  = strtol(parse_argument(state, argc, argv, 't'), NULL, 10);
     opts->threads = n < 0 ? 0 : n > 64 ? 64 : (int)n;
@@ -647,7 +653,11 @@ jalv_frontend_run(Jalv* jalv)
     bool quit = jalv_update(jalv) < 0;
     while (!quit && zix_sem_try_wait(&jalv->done)) {
       struct pollfd fds[1] = {{STDIN_FILENO, POLLIN, 0}};
-      const int     rc     = poll(fds, 1, 1000 / CONSOLE_REFRESH_RATE);
+      // clapjack: with the plugin's window open, its events (and the plugin's timers and descriptors, in
+      // jalv_update) at about 60 Hz, ending early for a command
+      const bool window = jalv_clap_window_shown(jalv) &&
+                          clapjack_run_window_events(STDIN_FILENO, 1000 / 60);
+      const int rc = poll(fds, 1, window ? 0 : 1000 / CONSOLE_REFRESH_RATE);
       if (rc < 0) {
         quit = true;
       } else if (rc == 1) {

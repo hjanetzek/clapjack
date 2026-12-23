@@ -61,6 +61,28 @@ jalv_clap_print_params(Jalv* const jalv)
 }
 
 void
+jalv_clap_ui(Jalv* const jalv, const char* const what)
+{
+  (void)jalv;
+  (void)what;
+}
+
+bool
+jalv_clap_window_shown(const Jalv* const jalv)
+{
+  (void)jalv;
+  return false;
+}
+
+bool
+clapjack_run_window_events(const int descriptor, const int milliseconds)
+{
+  (void)descriptor;
+  (void)milliseconds;
+  return false;
+}
+
+void
 jalv_clap_print_threads(Jalv* const jalv)
 {
   (void)jalv;

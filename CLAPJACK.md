@@ -64,10 +64,22 @@ alone, 2.3 to 2.5 ms with 3 helpers. `threads` (a command) prints `#THR> helpers
 0|1 blocks B block_us MEAN max_us MAX idle I errors E`: the pool's counts, then the plugin's processed blocks, their
 mean and longest time, the blocks it slept through, and its process errors.
 
+**Windows** (`ui show|hide|toggle`, `--gui x11|gtk`; `patches/0008`, `src/clap_gtk.c`): the plugin's own editor, in a
+window of clapjack's titled with the client name, answered `#GUI> shown|hidden` as jalv.gtk3's (`-H`) are. CLAP editors on
+Linux embed in an X11 window (under XWayland in a Wayland session); of those here none floats its own but DPF's, none
+speaks Wayland. Two kinds of host window, both of Oscairn's host's window interface:
+- `--gui x11` (the default): Oscairn's own, through libX11 opened at the first window (no X display: no window,
+  `error: no plugin window: …`);
+- `--gui gtk`: GTK 3's (a build with GTK: meson's `clap_gtk`), set up before the plugin loads, on GDK's X11 backend.
+
+`ui hide` hides the editor and keeps it (CLAP's hide: the plugin may stop painting); the person's close of the window does
+the same and says `#GUI> hidden`; the editor goes with the plugin. While a window is shown clapjack's loop runs its
+events at about 60 Hz (else 15). An X error is said (`X error …, ignored`), not fatal: some editors make late requests on
+windows already gone. The window manager's atoms are made at the connection (JUCE looks some up only if they exist).
+
 **Options:** `-n`, `-b`, `-p`, `--automation-fd/-shm`, `--automation-order` (the order port) and `--jack-metadata`
 (each port's order and pretty name, from the plugin's port name) work as for LV2. `-B` (LV2 bundles) and `-D`
-(LV2 preset defaults) don't apply to a CLAP plugin. Without a GUI frontend `ui` answers `error: invalid command`,
-as jalv's console does.
+(LV2 preset defaults) don't apply to a CLAP plugin. `ui` shows the plugin's own window (Windows, above).
 
 **Ports:** one JACK audio port per channel of its audio ports (`in_1`, `in_2`, …, `out_1`, `out_2`, …; the soft
 bypass pairs them as for LV2), `midi_in` and `midi_out` where it has note ports. MIDI in and out are short messages
@@ -200,6 +212,9 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
 - `test/test_protocol_golden.py --jalv build/clapjack`: also the CLAP plugins above (`clap-*` cases; Oscairn's with
   `OSCAIRN_PLUGINS=BUILD/plugins`), the LV2 cases' commands on parameters, presets and states.
+- `test/test_clap_gui.py build/clapjack` (an X display; run_vm_tests.sh starts Xvfb): OB-Xf (JUCE) and Nekobi (DPF), with
+  both kinds of window: shown, its editor a child of it, hidden and shown again (the same window), closed by a window
+  manager's WM_DELETE_WINDOW (hidden, kept), shown again, no X error. Without the atoms made at the connection it fails.
 - `test/test_clap_threads.py build/clapjack`: Firefly Synth (CLAPJACK_POOL_PLUGIN, else `/usr/lib/clap`'s or `~/.clap`'s; skipped
   without it) with a chord: no pool without `--threads`; with 3 helpers its tasks run on them, none refused, no
   error, and a block takes less than 0.7 of the serial one. It loads at all only with `patches/0006` (null buffer

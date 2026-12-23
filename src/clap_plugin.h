@@ -124,6 +124,43 @@ clapjack_pop_note_end(const ClapjackPlugin* plugin, int32_t* id, int16_t* channe
 uint64_t
 clapjack_note_ends_lost(const ClapjackPlugin* plugin);
 
+/// Show or hide the plugin's own window (its editor in a host window: X11, or the provider's), titled title;
+/// false with why in error when it can't (no window, no X display, refused). Main thread.
+bool
+clapjack_show_window(const ClapjackPlugin* plugin, bool show, const char* title, char* error, size_t size);
+
+/// Whether the plugin's window is open (shown, not closed by the person). Main thread.
+bool
+clapjack_window_open(const ClapjackPlugin* plugin);
+
+/// The plugin windows' events for up to milliseconds, ending early when descriptor can be read; false at
+/// once when no window was made. Main thread.
+bool
+clapjack_run_window_events(int descriptor, int milliseconds);
+
+/// What a person closing or resizing a window tells the host (Oscairn's window.rs)
+typedef void (*ClapjackWindowClosing)(void* context);
+typedef void (*ClapjackWindowResized)(void* context, uint32_t* width, uint32_t* height);
+
+/// A process's own plugin windows (a toolkit's), as Oscairn's window::Provider: api is the CLAP window API of
+/// view()'s handles ("x11"); a window is the provider's opaque pointer
+typedef struct {
+  const char* api;
+  void* (*create)(const char* title, uint32_t width, uint32_t height, bool resizable, void* context,
+                  ClapjackWindowClosing closing, ClapjackWindowResized resized);
+  void* (*view)(void* window);
+  void (*title)(void* window, const char* title);
+  void (*size)(void* window, uint32_t width, uint32_t height);
+  void (*resizable)(void* window, bool resizable);
+  void (*show)(void* window, bool show);
+  void (*free)(void* window);
+  bool (*run_events)(int descriptor, int milliseconds);
+} ClapjackWindowProvider;
+
+/// The process's plugin windows from provider, before the plugin is loaded; false when one was set already
+bool
+clapjack_set_window_provider(const ClapjackWindowProvider* provider);
+
 /// clapjack's command-line modes (--scan, --describe, the scan's helper): the exit status, or -1 when argv
 /// asks for none (run a plugin)
 int

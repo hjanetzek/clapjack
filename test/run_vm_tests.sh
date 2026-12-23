@@ -54,6 +54,13 @@ run clap_protocol test/test_clap_protocol.py build/clapjack
 run clap_automation test/test_clap_automation.py build/clapjack
 run clap_tool test/test_clap_tool.py build/clapjack
 run clap_threads test/test_clap_threads.py build/clapjack
+# The plugins' windows on an X server of their own (Xvfb, when installed: xorg-server-xvfb)
+if [ -z "${DISPLAY:-}" ] && command -v Xvfb > /dev/null; then
+    pgrep -f "Xvfb :99" > /dev/null || { setsid Xvfb :99 -screen 0 1600x1000x24 > /tmp/xvfb.log 2>&1 < /dev/null & sleep 1; }
+    DISPLAY=:99 run clap_gui test/test_clap_gui.py build/clapjack
+else
+    run clap_gui test/test_clap_gui.py build/clapjack
+fi
 if [ -n "$bundle" ]; then
     run clap_plugins test/test_clap_plugins.py build/clapjack "$bundle"
     run clap_mpe test/test_clap_mpe.py build/clapjack "$bundle"

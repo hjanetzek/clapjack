@@ -565,18 +565,30 @@ executable(
   install: true,
 )
 
-# clapjack: the console version with CLAP plugins
+# clapjack: the console version with CLAP plugins (and GTK windows for their editors, when GTK 3 is there)
 if build_clap
+  clap_gtk_dep = dependency('gtk+-3.0', include_type: 'system', required: get_option('clap_gtk'))
+  if clap_gtk_dep.found()
+    # (the GTK windows' X error handler: libX11 itself, which GTK's pkg-config doesn't name)
+    clap_gtk_x11_dep = dependency('x11', include_type: 'system', required: get_option('clap_gtk'))
+    if not clap_gtk_x11_dep.found()
+      clap_gtk_dep = clap_gtk_x11_dep
+    endif
+  else
+    clap_gtk_x11_dep = clap_gtk_dep
+  endif
+  clap_gtk_args = clap_gtk_dep.found() ? ['-DCLAPJACK_GTK=1'] : []
   executable(
     'clapjack',
     backend_sources + common_sources + files(
       'src/clap.c',
+      'src/clap_gtk.c',
       'src/console/jalv_console.c',
       'src/console/parse_command.c',
       'src/main.c',
     ),
-    c_args: common_c_args + ['-DJALV_CLAP=1', '-DCLAPJACK_VERSION="@0@"'.format(clapjack_version)],
-    dependencies: common_dependencies + [clapjack_host_dep, suil_dep],
+    c_args: common_c_args + clap_gtk_args + ['-DJALV_CLAP=1', '-DCLAPJACK_VERSION="@0@"'.format(clapjack_version)],
+    dependencies: common_dependencies + [clapjack_host_dep, suil_dep, clap_gtk_dep, clap_gtk_x11_dep],
     implicit_include_directories: false,
     install: true,
   )
@@ -771,6 +783,7 @@ if not meson.is_subproject()
   summary(
     {
       'clapjack (CLAP)': build_clap,
+      'clapjack GTK windows': build_clap and clap_gtk_dep.found(),
       'Gtk3 program': build_gtk3,
       'Qt5 program': build_qt5,
       'Qt6 program': build_qt6,

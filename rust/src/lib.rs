@@ -571,6 +571,55 @@ pub unsafe extern "C" fn clapjack_note_ends_lost(plugin: *const ClapjackPluginIm
     guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.note_ends.lost.swap(0, std::sync::atomic::Ordering::Relaxed)))
 }
 
+/// Show or hide the plugin's own window (its CLAP editor, embedded in a host window: X11 from libX11, or the provider's
+/// set by clapjack_set_window_provider), titled `title`. False with why in `error` (`size` bytes) when it can't: the
+/// plugin has none, no X display, the plugin refused. Main thread.
+///
+/// # Safety
+/// A live plugin or NULL; `title` NUL-terminated or NULL; `error` `size` bytes or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_show_window(plugin: *const ClapjackPluginImpl, show: bool, title: *const c_char, error: *mut c_char, size: usize) -> bool {
+    guard(false, || {
+        // SAFETY: the caller's.
+        let Some(p) = (unsafe { plugin.as_ref() }) else { return false };
+        // SAFETY: the caller's string.
+        let title = unsafe { arg(title) };
+        match p.instance.show_window(show, title) {
+            Ok(()) => true,
+            // SAFETY: the caller's buffer.
+            Err(f) => unsafe { report(error, size, &f.message) },
+        }
+    })
+}
+
+/// Whether the plugin's window is open (shown, not closed by the person). Main thread.
+///
+/// # Safety
+/// A live plugin or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_window_open(plugin: *const ClapjackPluginImpl) -> bool {
+    // SAFETY: the caller's.
+    guard(false, || unsafe { plugin.as_ref() }.is_some_and(|p| p.instance.window_open()))
+}
+
+/// The plugin windows' events for up to `milliseconds`, ending early when `descriptor` (stdin) can be read; false at
+/// once when no window was made. Main thread.
+#[no_mangle]
+pub extern "C" fn clapjack_run_window_events(descriptor: i32, milliseconds: i32) -> bool {
+    guard(false, || oscairn_clap_host::run_window_events(descriptor, milliseconds))
+}
+
+/// The process's plugin windows from `provider` (a toolkit's: clapjack's GTK windows), before the plugin is loaded; false
+/// when one was set already. The table as Oscairn's window::Provider (src/clap_plugin.h).
+///
+/// # Safety
+/// A valid table, its functions valid for the process.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_set_window_provider(provider: *const oscairn_clap_host::WindowProvider) -> bool {
+    // SAFETY: the caller's table.
+    guard(false, || unsafe { provider.as_ref() }.is_some_and(|p| oscairn_clap_host::set_window_provider(*p)))
+}
+
 /// # Safety
 /// A live plugin or NULL.
 #[no_mangle]
