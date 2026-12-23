@@ -10,6 +10,8 @@ read the tuning expression, and it reports each voice's end). The pitch it plays
 - after MPE's configuration message (the lower zone, 15 member channels): a member channel's bend, its note, of 48
   semitones (a quarter up: an octave);
 - the zone master's bend, sent before a note on a member channel: the note starts with it (2 semitones);
+- the plugin's NOTE_END comes back as `#NOTE> end ID KEY CHAN plugin` (CHAN 0 to 15), for each of those notes and for
+  one on channel 11 (10), key 77;
 - 400 short notes in under a second (0.8 s), more than the 256 note ids: a note after them still sounds, as the plugin's
   NOTE_END frees each id (the hold for plugins without one is 2 s).
 
@@ -87,6 +89,8 @@ def ratio_ok(what, got, base, semitones):
 c.activate()
 p = subprocess.Popen([jalv, "-n", "cjmpe", f"{bundle}#com.github.free-audio.clap.synth"], stdin=subprocess.PIPE,
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+out_lines = []  # read all along: the #NOTE> end lines
+threading.Thread(target=lambda: [out_lines.append(l.rstrip("\n")) for l in p.stdout], daemon=True).start()
 for _ in range(100):
     if {"cjmpe:midi_in", "cjmpe:out_1"} <= {x.name for x in c.get_ports("cjmpe:")}:
         break
@@ -137,6 +141,18 @@ send([0x97, A, 100])
 a = record(0.3)
 send([0x87, A, 0])
 check(f"after 400 notes in {took:.2f} s, a note still sounds", took < 1.2 and rms(a) > 0.3 * level, f"rms {rms(a)} (a plain note's {level})")
+
+# The plugin's NOTE_ENDs come back: #NOTE> end ID KEY CHAN plugin, for the 400 notes and for one on a channel and key
+time.sleep(0.5)
+ends_before = len([l for l in out_lines if l.startswith("#NOTE> end ")])
+send([0x9a, 77, 100])
+time.sleep(0.2)
+send([0x8a, 77, 0])
+time.sleep(1.5)  # its release
+ends = [l.split() for l in out_lines if l.startswith("#NOTE> end ")]
+check(f"#NOTE> end for the plugin's voices ({ends_before} before the last note)", ends_before >= 400 and all(e[5] == "plugin" for e in ends), ends[-3:])
+last = ends[-1] if ends else []
+check("#NOTE> end of a note on channel 11, key 77: its id, key and channel", len(ends) > ends_before and last[3:6] == ["77", "10", "plugin"] and int(last[2]) >= 0, last)
 
 p.stdin.write("quit\n")
 p.stdin.flush()

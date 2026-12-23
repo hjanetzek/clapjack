@@ -32,6 +32,21 @@ gets the bytes as they are and reads MPE itself. A port that prefers CLAP notes 
   all notes off and all sound off as a note off and a choke of every key. If the port also takes MIDI, what has no
   CLAP form goes on as MIDI; else it is counted (not reported yet) and dropped.
 
+**Note ends** (for a host's voice allocation, CLAP's NOTE_END): when the plugin ends a voice, clapjack prints
+`#NOTE> end ID KEY CHAN plugin`. ID is clapjack's note id (the one it gave the note on; -1 for a plugin given MIDI),
+KEY and CHAN (0 to 15) are the key and MIDI channel the host played it on, so a host that sent MPE maps it back by
+its member channel and key. A voice whose NOTE_END didn't come within 2 s of its note off (a plugin that never sends
+one) is `#NOTE> end ID KEY CHAN timeout`: its id is free again, but it may still sound. An end the plugin sends while
+the key is still held is printed then, once. Ends there was no room for (1024 waiting, 512 a block) are counted:
+`#NOTE> lost N`. Printed at the main loop's rate, not to the frame.
+
+**Choke** (CLAP_EVENT_NOTE_CHOKE, host to plugin: end voices at once, without release, as one drum pad chokes another
+or a stop button silences everything): to a port that takes CLAP notes alone, all sound off (controller 120) on a
+channel becomes a choke of every key of that channel. On an MPE member channel that's the one voice sounding there.
+A port that also takes MIDI gets controller 120 itself. clapjack chokes nothing on its own: a key played again while
+it sounds first gets a note off. CLAP doesn't say a choked voice must answer with NOTE_END; free-audio's voices do
+(the envelope chokes, the voice ends, NOTE_END follows).
+
 **Latency:** the plugin's (CLAP's latency extension) is reported to JACK as an LV2 plugin's latency port is: on its
 output ports' capture latency and its input ports' playback latency, once it runs and again when the plugin
 changes it. (jalv's latency callback had set it on the ports it read from, the same direction, so no port
@@ -194,7 +209,8 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   after a preset load (`#PAR> changed info` with its 9 renamed parameters).
 - `test/test_clap_mpe.py build/clapjack PATH/clap-plugins.clap`: free-audio's Synth (CLAP notes alone) plays a channel's
   bend, an MPE member's bend (48 semitones' range) and a master's bend sent before the note at the right pitch, and
-  still sounds after 400 notes in under a second (NOTE_END frees the ids). `cargo test` covers the rules one by one.
+  still sounds after 400 notes in under a second (NOTE_END frees the ids); each NOTE_END comes back as
+  `#NOTE> end`, with the key and channel of a note on channel 11. `cargo test` covers the rules one by one.
 - `test/test_clap_plugins.py build/clapjack PATH/clap-plugins.clap`: with free-audio's example plugins (built from
   https://github.com/free-audio/clap-plugins): DC Offset's output is its parameter, so a SET stamped for a frame in
   the middle of a block must show first at exactly that frame; a ramp, a release; Latency's 0.2 s as its output's

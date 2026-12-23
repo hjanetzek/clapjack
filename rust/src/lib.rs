@@ -102,8 +102,56 @@ pub struct ClapjackPluginImpl {
     /// list clapjack_preset_count made last (theirs, then the host-side ones), as (URI, name).
     plugin_presets: Mutex<Option<Vec<(String, String)>>>,
     listed: Mutex<Vec<(CString, CString)>>,
+    /// Audio thread to main thread: the voices the plugin ended (#NOTE> end), and the ones lost for want of room
+    note_ends: EndRing,
     /// The main thread's: the parameters as last told (rescans report what changed from them)
     params_seen: Mutex<params::Seen>,
+}
+
+/// One writer (the audio thread), one reader (the main thread): the voices the plugin ended, in order
+struct EndRing {
+    slots: Box<[UnsafeCell<mpe::End>]>,
+    head: std::sync::atomic::AtomicUsize,
+    tail: std::sync::atomic::AtomicUsize,
+    lost: std::sync::atomic::AtomicU64,
+}
+// SAFETY: a slot is written by the writer only before head passes it, and read by the reader only after.
+unsafe impl Sync for EndRing {}
+const END_RING: usize = 1024;
+
+impl EndRing {
+    fn new() -> EndRing {
+        EndRing {
+            slots: (0..END_RING).map(|_| UnsafeCell::new(mpe::End::default())).collect(),
+            head: 0.into(),
+            tail: 0.into(),
+            lost: 0.into(),
+        }
+    }
+    /// The audio thread's
+    fn push(&self, e: mpe::End) {
+        use std::sync::atomic::Ordering::*;
+        let (head, tail) = (self.head.load(Relaxed), self.tail.load(Acquire));
+        if head.wrapping_sub(tail) >= END_RING {
+            self.lost.fetch_add(1, Relaxed);
+            return;
+        }
+        // SAFETY: the writer's slot (head not yet past it).
+        unsafe { *self.slots[head % END_RING].get() = e };
+        self.head.store(head.wrapping_add(1), Release);
+    }
+    /// The main thread's
+    fn pop(&self) -> Option<mpe::End> {
+        use std::sync::atomic::Ordering::*;
+        let (head, tail) = (self.head.load(Acquire), self.tail.load(Relaxed));
+        if head == tail {
+            return None;
+        }
+        // SAFETY: the reader's slot (head past it, tail not).
+        let e = unsafe { *self.slots[tail % END_RING].get() };
+        self.tail.store(tail.wrapping_add(1), Release);
+        Some(e)
+    }
 }
 
 fn guard<T>(failed: T, f: impl FnOnce() -> T) -> T {
@@ -176,6 +224,7 @@ impl ClapjackPluginImpl {
             plugin_presets: Mutex::new(None),
             listed: Mutex::new(Vec::new()),
             params_seen: Mutex::new(seen),
+            note_ends: EndRing::new(),
         }
     }
 
@@ -483,6 +532,45 @@ pub unsafe extern "C" fn clapjack_block_stats(plugin: *const ClapjackPluginImpl,
     })
 }
 
+/// The next voice the plugin ended (or whose NOTE_END didn't come within the hold): its note id (-1: none), the
+/// MIDI channel (0 to 15) and key it was played on, and whether the hold ran out (`timeout`). False when there is none.
+/// Main thread.
+///
+/// # Safety
+/// A live plugin or NULL; the pointers valid or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_pop_note_end(
+    plugin: *const ClapjackPluginImpl,
+    id: *mut i32,
+    channel: *mut i16,
+    key: *mut i16,
+    timeout: *mut bool,
+) -> bool {
+    guard(false, || {
+        // SAFETY: the caller's.
+        let Some(p) = (unsafe { plugin.as_ref() }) else { return false };
+        let Some(e) = p.note_ends.pop() else { return false };
+        // SAFETY: the caller's pointers, each valid or NULL.
+        unsafe {
+            id.as_mut().map(|x| *x = e.id);
+            channel.as_mut().map(|x| *x = e.channel);
+            key.as_mut().map(|x| *x = e.key);
+            timeout.as_mut().map(|x| *x = e.timeout);
+        }
+        true
+    })
+}
+
+/// Ends lost for want of room (the ring or a block's list full) since the last call. Main thread.
+///
+/// # Safety
+/// A live plugin or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_note_ends_lost(plugin: *const ClapjackPluginImpl) -> u64 {
+    // SAFETY: the caller's.
+    guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.note_ends.lost.swap(0, std::sync::atomic::Ordering::Relaxed)))
+}
+
 /// # Safety
 /// A live plugin or NULL.
 #[no_mangle]
@@ -611,6 +699,13 @@ pub unsafe extern "C" fn clapjack_process(
         // SAFETY: the caller's buffers; our events; the transport lives through the call.
         let ok = unsafe { p.instance.process(inputs, ni, outputs, no, frames, buffer.as_ptr(), n as u32, t_ptr) };
         notes.end_block(frames, p.instance.output_events());
+        for e in notes.take_ends() {
+            p.note_ends.push(*e);
+        }
+        let lost = notes.take_lost();
+        if lost > 0 {
+            p.note_ends.lost.fetch_add(lost, std::sync::atomic::Ordering::Relaxed);
+        }
         ok
     })
 }

@@ -114,6 +114,16 @@ clapjack_thread_stats(uint64_t* out);
 void
 clapjack_block_stats(const ClapjackPlugin* plugin, double* out);
 
+/// The next voice the plugin ended (its NOTE_END), or whose NOTE_END didn't come within the hold (timeout):
+/// its note id (-1: none), the MIDI channel (0 to 15) and key it was played on. False when there is none.
+/// Main thread.
+bool
+clapjack_pop_note_end(const ClapjackPlugin* plugin, int32_t* id, int16_t* channel, int16_t* key, bool* timeout);
+
+/// Ends lost for want of room since the last call. Main thread.
+uint64_t
+clapjack_note_ends_lost(const ClapjackPlugin* plugin);
+
 /// clapjack's command-line modes (--scan, --describe, the scan's helper): the exit status, or -1 when argv
 /// asks for none (run a plugin)
 int

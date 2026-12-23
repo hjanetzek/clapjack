@@ -61,6 +61,20 @@ struct Zone {
 
 const EXPRESSIONS: [clap_note_expression; 3] = [CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_PRESSURE, CLAP_NOTE_EXPRESSION_BRIGHTNESS];
 
+/// A voice the plugin ended (its NOTE_END), or one whose NOTE_END never came within NOTE_ID_HOLD_SECONDS of its note
+/// off: the note's id (clapjack's; -1 for a plugin given MIDI), and the channel and key it was played on
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct End {
+    pub id: i32,
+    pub channel: i16,
+    pub key: i16,
+    /// The hold ran out (no NOTE_END): the voice may still sound
+    pub timeout: bool,
+}
+
+/// Ends one block may report, at most (more: counted in `lost`)
+pub const ENDS_PER_BLOCK: usize = 512;
+
 /// What a port's dialects make of MIDI
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -113,6 +127,10 @@ pub struct NoteIn {
     pub skipped: u64,
     pub unmappable: u64,
     pub dropped: u64,
+    /// This block's ends (take_ends), and the ends there was no room for
+    ends: [End; ENDS_PER_BLOCK],
+    n_ends: usize,
+    pub lost: u64,
 }
 
 impl NoteIn {
@@ -133,6 +151,9 @@ impl NoteIn {
             skipped: 0,
             unmappable: 0,
             dropped: 0,
+            ends: [End::default(); ENDS_PER_BLOCK],
+            n_ends: 0,
+            lost: 0,
         });
         // Taken from the top: id 0 first
         for (i, f) in n.free.iter_mut().enumerate() {
@@ -150,12 +171,35 @@ impl NoteIn {
         NOTE_IDS - self.n_free
     }
 
-    /// Before a block's MIDI: ids whose NOTE_END didn't come within NOTE_ID_HOLD_SECONDS are free again
+    /// Before a block's MIDI: ids whose NOTE_END didn't come within NOTE_ID_HOLD_SECONDS are free again (reported as
+    /// timeouts); the last block's ends are gone
     pub fn begin_block(&mut self) {
+        self.n_ends = 0;
         for i in 0..NOTE_IDS {
             if self.slots[i].state == State::Released && self.now - self.slots[i].released_at >= self.hold {
+                let s = self.slots[i];
+                self.report(End { id: i as i32, channel: s.channel.into(), key: s.key.into(), timeout: true });
                 self.free_id(i);
             }
+        }
+    }
+
+    /// The ends of this block so far: the plugin's NOTE_END events, and the holds that ran out
+    pub fn take_ends(&self) -> &[End] {
+        &self.ends[..self.n_ends]
+    }
+
+    /// The ends lost for want of room since the last call
+    pub fn take_lost(&mut self) -> u64 {
+        std::mem::take(&mut self.lost)
+    }
+
+    fn report(&mut self, end: End) {
+        if self.n_ends == ENDS_PER_BLOCK {
+            self.lost += 1;
+        } else {
+            self.ends[self.n_ends] = end;
+            self.n_ends += 1;
         }
     }
 
@@ -164,7 +208,8 @@ impl NoteIn {
         for e in output {
             let h = e.header();
             if h.space_id == CLAP_CORE_EVENT_SPACE_ID && h.type_ == CLAP_EVENT_NOTE_END && h.size as usize >= size_of::<clap_event_note>() {
-                self.note_end(e.get::<clap_event_note>().note_id);
+                let n = e.get::<clap_event_note>();
+                self.note_end_at(n.note_id, n.channel, n.key);
             }
         }
         self.now += i64::from(frames);
@@ -172,14 +217,32 @@ impl NoteIn {
 
     /// The plugin ended the voice of `id`
     pub fn note_end(&mut self, id: i32) {
-        let Ok(i) = usize::try_from(id) else { return };
+        self.note_end_at(id, -1, -1);
+    }
+
+    /// The plugin ended the voice of `id` (NOTE_END), played on `channel` and `key`: reported once, with the channel
+    /// and key of clapjack's own note for an id of its own; as it came for -1 (a plugin given MIDI, or a note without
+    /// an id); an id with no note (ended already) changes nothing
+    pub fn note_end_at(&mut self, id: i32, channel: i16, key: i16) {
+        let Ok(i) = usize::try_from(id) else {
+            self.report(End { id: NONE, channel, key, timeout: false });
+            return;
+        };
         if i >= NOTE_IDS {
             return;
         }
-        match self.slots[i].state {
-            State::Released => self.free_id(i),
-            State::Held => self.slots[i].ended = true,
-            State::Free => {}
+        let s = self.slots[i];
+        let end = End { id, channel: s.channel.into(), key: s.key.into(), timeout: false };
+        match s.state {
+            State::Released => {
+                self.report(end);
+                self.free_id(i);
+            }
+            State::Held if !s.ended => {
+                self.report(end); // the sound ended while the key is held: its note off frees the id
+                self.slots[i].ended = true;
+            }
+            State::Held | State::Free => {}
         }
     }
 
@@ -567,6 +630,43 @@ mod tests {
         let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
         let got = run(&mut n, &[&[0x90, 60, 100], &[0x90, 60, 100]]);
         assert_eq!(got.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(CLAP_EVENT_NOTE_ON, 0), (CLAP_EVENT_NOTE_OFF, 0), (CLAP_EVENT_NOTE_ON, 1)]);
+    }
+
+    #[test]
+    fn ends_are_reported_once_with_their_channel_and_key() {
+        let mut n = NoteIn::new(CLAP_ONLY, 1000.0); // hold: 2000 frames
+        run(&mut n, &[&[0x92, 60, 100], &[0x82, 60, 0]]);
+        let mut end = note_event(CLAP_EVENT_NOTE_END, 0, 0, 0, 2, 60, 0.0);
+        end.header_mut().type_ = CLAP_EVENT_NOTE_END;
+        n.begin_block();
+        n.end_block(64, &[end, end]);
+        assert_eq!(n.take_ends(), [End { id: 0, channel: 2, key: 60, timeout: false }], "once, for a NOTE_END twice");
+        // The sound ending while the key is held: reported then, not again at the note off
+        n.begin_block();
+        run(&mut n, &[&[0x93, 61, 100]]);
+        n.end_block(64, &[end_of(0, 3, 61)]);
+        assert_eq!(n.take_ends(), [End { id: 0, channel: 3, key: 61, timeout: false }]);
+        n.begin_block();
+        run(&mut n, &[&[0x83, 61, 0]]);
+        n.end_block(64, &[]);
+        assert!(n.take_ends().is_empty());
+        assert_eq!(n.ids_in_use(), 0);
+        // No NOTE_END: the hold's end, as a timeout
+        run(&mut n, &[&[0x94, 62, 100], &[0x84, 62, 0]]);
+        n.end_block(2000, &[]);
+        n.begin_block();
+        assert_eq!(n.take_ends(), [End { id: 0, channel: 4, key: 62, timeout: true }]);
+        // A plugin given MIDI: as it came
+        let mut raw = NoteIn::new(Mode::Raw, 1000.0);
+        raw.begin_block();
+        raw.end_block(64, &[end_of(-1, 5, 63)]);
+        assert_eq!(raw.take_ends(), [End { id: -1, channel: 5, key: 63, timeout: false }]);
+    }
+
+    fn end_of(id: i32, channel: i32, key: i32) -> Event {
+        let mut e = note_event(CLAP_EVENT_NOTE_END, 0, id, 0, channel, key, 0.0);
+        e.header_mut().type_ = CLAP_EVENT_NOTE_END;
+        e
     }
 
     #[test]

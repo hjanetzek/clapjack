@@ -360,6 +360,31 @@ jalv_clap_update(Jalv* const jalv)
     }
   }
 
+  // The voices the plugin ended: #NOTE> end ID KEY CHAN plugin|timeout (the host frees its voice), and the
+  // ends lost for want of room
+  int32_t  end_id      = 0;
+  int16_t  end_channel = 0;
+  int16_t  end_key     = 0;
+  bool     end_timeout = false;
+  bool     ended       = false;
+  while (clapjack_pop_note_end(clap->plugin, &end_id, &end_channel, &end_key, &end_timeout)) {
+    fprintf(stdout,
+            "#NOTE> end %d %d %d %s\n",
+            (int)end_id,
+            (int)end_key,
+            (int)end_channel,
+            end_timeout ? "timeout" : "plugin");
+    ended = true;
+  }
+  const uint64_t lost = clapjack_note_ends_lost(clap->plugin);
+  if (lost) {
+    fprintf(stdout, "#NOTE> lost %llu\n", (unsigned long long)lost);
+    ended = true;
+  }
+  if (ended) {
+    fflush(stdout);
+  }
+
   // What a rescan changed (#PAR> changed all|info|text …), after what this process printed so far
   fflush(stdout);
   clapjack_params_report(clap->plugin);
