@@ -38,6 +38,7 @@ typedef struct {
   LV2_Feature                safe_restore_feature;
   LV2UI_Request_Value        request_value;
   LV2_Feature                request_value_feature;
+  LV2_Feature                ui_resize_feature; ///< zynthian: a frontend's ui:resize, given a UI when its data is set
   LV2_Extension_Data_Feature ext_data;
 } JalvFeatures;
 

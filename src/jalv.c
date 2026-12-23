@@ -436,6 +436,10 @@ jalv_instantiate_ui(Jalv* jalv, const char* native_ui_type, void* parent)
                                       &jalv->features.options_feature,
                                       &idle_feature,
                                       &jalv->features.request_value_feature,
+                                      // zynthian: ui:resize, where the frontend gives one (the console's X11 UIs)
+                                      jalv->features.ui_resize_feature.data
+                                        ? &jalv->features.ui_resize_feature
+                                        : NULL,
                                       NULL};
 
   const char* bundle_uri  = lilv_node_as_uri(lilv_ui_get_bundle_uri(jalv->ui));

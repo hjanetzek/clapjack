@@ -32,6 +32,7 @@ typedef struct {
   char*    automation_shm;  ///< Timed automation area as a POSIX shared memory name
   int      automation_order; ///< Register the order port automation_in (no data)
   int      jack_metadata;   ///< Set JACK port metadata (order, pretty name, CV type)
+  int      x11_ui;          ///< zynthian: the plugin's X11 UI in a window of the console's (--x11-ui)
   int      unset_default;   ///< Preset loads set the controls the preset lacks to their defaults (-D)
   int      hide_ui;         ///< GTK: start with the window hidden, closing hides it (-H)
   char*    bundles;         ///< Bundle directories to load instead of LV2_PATH (zynthian)

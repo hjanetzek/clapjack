@@ -498,6 +498,7 @@ if jack_dep.found() and host_machine.system() != 'windows'
     sources + files(
       'src/console/jalv_console.c',
       'src/console/parse_command.c',
+      'src/console/x11_ui.c', # (no suil here: its stubs)
       'src/jack_internal.c',
     ),
     c_args: c_suppressions + platform_defines + ['-DHAVE_SUIL=0'],
@@ -509,15 +510,18 @@ if jack_dep.found() and host_machine.system() != 'windows'
   )
 endif
 
-# Console version
+# Console version (zynthian: with the plugin's X11 UI in a window of its own, --x11-ui, where libX11 is there)
+x11_ui_dep = dependency('x11', include_type: 'system', required: get_option('x11_ui'))
+x11_ui_args = x11_ui_dep.found() ? ['-DUSE_X11UI=1'] : ['-DUSE_X11UI=0']
 executable(
   'jalv',
   program_sources + files(
     'src/console/jalv_console.c',
     'src/console/parse_command.c',
+    'src/console/x11_ui.c',
   ),
-  c_args: common_c_args,
-  dependencies: common_dependencies + [suil_dep],
+  c_args: common_c_args + x11_ui_args,
+  dependencies: common_dependencies + [suil_dep, x11_ui_dep],
   implicit_include_directories: false,
   install: true,
 )
