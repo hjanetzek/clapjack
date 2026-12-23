@@ -178,6 +178,13 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
     return -6;
   }
 
+  // CLAP's thread-pool: offered to the plugin when there are helpers (--threads N), so made before it
+  if (jalv->opts.threads > 0) {
+    if (!clapjack_set_threads((uint32_t)jalv->opts.threads)) {
+      jalv_log(&jalv->log, JALV_LOG_WARNING, "No task threads\n");
+    }
+  }
+
   char                  error[512] = {0};
   ClapjackPlugin* const plugin     = clapjack_load(
     path, id, settings->sample_rate, settings->max_block_length, error, sizeof(error));
@@ -341,6 +348,18 @@ jalv_clap_update(Jalv* const jalv)
 
   // The plugin rescanned its parameters' description: the host is told (#PAR> changed; params gives the new
   // one). The controls stay those clapjack loaded until it runs again.
+  // Task helpers refused real-time scheduling: said once (the pool runs tasks serially from then on)
+  if (jalv->opts.threads > 0 && !clap->threads_refused) {
+    uint64_t st[5] = {0U, 0U, 0U, 0U, 0U};
+    clapjack_thread_stats(st);
+    if (st[4]) {
+      clap->threads_refused = true;
+      jalv_log(&jalv->log,
+               JALV_LOG_WARNING,
+               "Task threads refused real-time scheduling: the plugin's tasks run serially\n");
+    }
+  }
+
   // What a rescan changed (#PAR> changed all|info|text …), after what this process printed so far
   fflush(stdout);
   clapjack_params_report(clap->plugin);
@@ -410,6 +429,29 @@ jalv_clap_print_params(Jalv* const jalv)
     }
   }
   fprintf(stdout, "#PAR> end %u\n", printed); // also for none: the host knows the list is complete
+  fflush(stdout);
+}
+
+void
+jalv_clap_print_threads(Jalv* const jalv)
+{
+  uint64_t st[5] = {0U, 0U, 0U, 0U, 0U};
+  double   bl[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+  clapjack_thread_stats(st);
+  clapjack_block_stats(jalv->process.clap->plugin, bl);
+  fprintf(stdout,
+          "#THR> helpers %llu requests %llu tasks %llu helped %llu serial %llu blocks %.0f block_us %.1f "
+          "max_us %.1f idle %.0f errors %.0f\n",
+          (unsigned long long)st[0],
+          (unsigned long long)st[1],
+          (unsigned long long)st[2],
+          (unsigned long long)st[3],
+          (unsigned long long)st[4],
+          bl[0],
+          bl[0] > 0.0 ? bl[1] / bl[0] : 0.0,
+          bl[2],
+          bl[3],
+          bl[4]);
   fflush(stdout);
 }
 

@@ -67,7 +67,8 @@ print_usage(const char* name, bool error)
           "Run an LV2 or a CLAP plugin as a Jack application (CLAPJACK.md).\n"
           "PLUGIN_STATE can be an LV2 plugin/preset URI, or a path.\n"
           "  --scan      List the CLAP plugins under the paths (or CLAP_PATH's), as JSON lines\n"
-          "  --describe  Describe a CLAP plugin and its parameters, as JSON lines\n\n",
+          "  --describe  Describe a CLAP plugin and its parameters, as JSON lines\n"
+          "  --threads N Helper threads for a CLAP plugin's tasks (clap.thread-pool), default 0\n\n",
           name,
           name,
           name);
@@ -248,6 +249,11 @@ parse_option(OptionsState* const state,
     opts->automation_order = true;
   } else if (!strcmp(opt, "--jack-metadata")) {
     opts->jack_metadata = true;
+#ifdef JALV_CLAP
+  } else if (!strcmp(opt, "--threads")) {
+    const long n  = strtol(parse_argument(state, argc, argv, 't'), NULL, 10);
+    opts->threads = n < 0 ? 0 : n > 64 ? 64 : (int)n;
+#endif
   } else if (!strcmp(opt, "--automation-fd")) {
     opts->automation_fd = (int)strtol(parse_argument(state, argc, argv, 'a'), NULL, 10);
   } else if (!strcmp(opt, "--automation-shm")) {

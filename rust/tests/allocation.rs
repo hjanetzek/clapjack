@@ -5,6 +5,7 @@
 //! parameter values) and the transport, counted by a counting allocator on this thread only (as Oscairn's LFO test).
 //! - clapjack's own layer, around a stand-in plugin (Oscairn's Instance::stand_in, nothing loaded): runs anywhere;
 //! - the MPE translation of a port that prefers CLAP notes (mpe.rs), on its own;
+//! - the thread pool's requests (pool.rs: the job lives on the requesting thread's stack);
 //! - the whole path with real plugins (play.rs's: CLAPJACK_TEST_PLUGINS, else Kars, OneTrick KEYS and OB-Xf where
 //!   installed; none: skipped, said so). A plugin's own allocations in its process() count too: a failure names it.
 //!
@@ -179,6 +180,24 @@ fn the_mpe_translation_allocates_nothing() {
         }
     });
     assert_eq!(n, 0, "allocations in 100 blocks of MPE translation");
+}
+
+#[test]
+fn the_thread_pool_allocates_nothing() {
+    use clapjack_host::pool::Pool;
+    use oscairn_clap_host::TaskRunner;
+    let pool = Pool::new(3);
+    let sum = std::sync::atomic::AtomicU64::new(0);
+    let task = |i: u32| {
+        sum.fetch_add(u64::from(i), std::sync::atomic::Ordering::Relaxed);
+    };
+    pool.run(16, &task); // the helpers take their scheduling at their first task
+    let n = counted(|| {
+        for _ in 0..200 {
+            assert!(pool.run(16, &task));
+        }
+    });
+    assert_eq!(n, 0, "allocations in 200 requests of 16 tasks");
 }
 
 #[test]

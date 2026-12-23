@@ -37,6 +37,18 @@ output ports' capture latency and its input ports' playback latency, once it run
 changes it. (jalv's latency callback had set it on the ports it read from, the same direction, so no port
 downstream saw it; fixed for LV2 as well, here and in jalv `ease-1.10`.)
 
+**Threads** (`--threads N`, `rust/src/pool.rs`, `patches/0005`): with N helper threads, clapjack offers the plugin
+CLAP's thread-pool. A plugin that splits its voices into tasks then gets them run on the helpers and on its audio
+thread at once, within the same JACK cycle; without the option (the default) the extension isn't offered and the
+plugin renders as before. The helpers are made before the plugin, wait parked between blocks and take the audio
+thread's real-time scheduling at their first task; if they can't (no real-time rights), every task runs on the audio
+thread from then on and clapjack logs it once. Few plugins use the extension: in omx-clap's qualification records
+only Firefly Synth hands it tasks. Surge XT, OB-Xf, SpectMorph and KR-106 look it up and
+don't use it. Firefly Synth with a 16-note chord in the test VM (4 cores, 256 frames, 5333 us): 7.0 to 7.9 ms a block
+alone, 2.3 to 2.5 ms with 3 helpers. `threads` (a command) prints `#THR> helpers N requests R tasks T helped H serial
+0|1 blocks B block_us MEAN max_us MAX idle I errors E`: the pool's counts, then the plugin's processed blocks, their
+mean and longest time, the blocks it slept through, and its process errors.
+
 **Options:** `-n`, `-b`, `-p`, `--automation-fd/-shm`, `--automation-order` (the order port) and `--jack-metadata`
 (each port's order and pretty name, from the plugin's port name) work as for LV2. `-B` (LV2 bundles) and `-D`
 (LV2 preset defaults) don't apply to a CLAP plugin. Without a GUI frontend `ui` answers `error: invalid command`,
@@ -152,7 +164,9 @@ properties, with their rules:
   a parameter the automation drives (as for a property).
 
 Not yet: TPI_MOD as CLAP modulation, CLAP's state-context for presets, the plugin's own window (`ui`), SysEx, block
-lengths beyond the one the plugin was made for, CLAP's thread-pool for plugins that process voices in parallel.
+lengths beyond the one the plugin was made for, a pool that grows with the plugin's load (helpers are fixed by
+`--threads`), a plugin bundle folder (`NAME.clap/Contents/x86_64-linux/NAME.clap`, as Firefly Synth ships): give the
+binary inside it.
 
 ## Tests
 
@@ -170,6 +184,10 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   (/opt/jack). The LV2 automation test's xrun check fails there also on unchanged jalv-ease (9 xruns, 2026-12-22).
 - `test/test_protocol_golden.py --jalv build/clapjack`: also the CLAP plugins above (`clap-*` cases; Oscairn's with
   `OSCAIRN_PLUGINS=BUILD/plugins`), the LV2 cases' commands on parameters, presets and states.
+- `test/test_clap_threads.py build/clapjack`: Firefly Synth (CLAPJACK_POOL_PLUGIN, else `~/.clap`'s; skipped
+  without it) with a chord: no pool without `--threads`; with 3 helpers its tasks run on them, none refused, no
+  error, and a block takes less than 0.7 of the serial one. It loads at all only with `patches/0006` (null buffer
+  lists for a plugin without audio inputs).
 - `test/test_clap_tool.py build/clapjack`: `--scan` with Kars, a text file and a library that crashes in its entry
   (built with cc: each an error line, the rest listed), `--describe` of Kars and OB-Xf (which logs to stdout), a
   missing plugin, `params` against `--describe` and the end lines, the notes of Kars and Surge XT, Surge XT's rescan

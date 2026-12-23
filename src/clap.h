@@ -38,6 +38,7 @@ typedef struct {
   uint32_t*       param_id;  ///< The parameter id of each control (the automation's targets)
   uint32_t        n_params;  ///< Controls
   uint32_t        reported_latency; ///< The latency JACK was told of (UINT32_MAX: none yet)
+  bool            threads_refused;  ///< The task helpers' refusal of real-time scheduling was logged
 } JalvClap;
 
 /// Whether the plugin argument names a CLAP plugin: PATH.clap, or PATH.clap#ID
@@ -70,6 +71,11 @@ jalv_clap_set(Jalv* jalv, const void* control, double value);
 /// "params": a #PAR> line per parameter, its JSON description (as clapjack --describe gives it)
 void
 jalv_clap_print_params(Jalv* jalv);
+
+/// "threads": #THR> helpers N requests R tasks T helped H blocks B block_us AVG max_us MAX (CLAP's
+/// thread-pool, --threads; the plugin's processed blocks and their mean and longest time)
+void
+jalv_clap_print_threads(Jalv* jalv);
 
 /// "presets": a #PRS> line per preset (the plugin's own, then the host-side ones under PWD and
 /// CLAPJACK_PRESET_PATH)

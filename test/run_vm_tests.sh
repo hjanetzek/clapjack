@@ -53,6 +53,7 @@ run clap_e2e test/test_clap_e2e.py build/clapjack
 run clap_protocol test/test_clap_protocol.py build/clapjack
 run clap_automation test/test_clap_automation.py build/clapjack
 run clap_tool test/test_clap_tool.py build/clapjack
+run clap_threads test/test_clap_threads.py build/clapjack
 if [ -n "$bundle" ]; then
     run clap_plugins test/test_clap_plugins.py build/clapjack "$bundle"
     run clap_mpe test/test_clap_mpe.py build/clapjack "$bundle"

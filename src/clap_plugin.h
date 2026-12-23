@@ -99,6 +99,21 @@ clapjack_audio_port_name(const ClapjackPlugin* plugin, bool input, uint32_t port
 uint32_t
 clapjack_latency(const ClapjackPlugin* plugin);
 
+/// helpers threads for the plugin's tasks (CLAP's thread-pool, offered from then on): before
+/// clapjack_load, once per process; false when done already
+bool
+clapjack_set_threads(uint32_t helpers);
+
+/// The pool's helpers, requests, tasks, tasks a helper ran and whether real-time scheduling was refused
+/// to the helpers (1: tasks run serially), into out[5] (0 without a pool)
+void
+clapjack_thread_stats(uint64_t* out);
+
+/// The plugin's processed blocks, their time in all and the longest (microseconds), the blocks it slept
+/// through and its process errors, into out[5]
+void
+clapjack_block_stats(const ClapjackPlugin* plugin, double* out);
+
 /// clapjack's command-line modes (--scan, --describe, the scan's helper): the exit status, or -1 when argv
 /// asks for none (run a plugin)
 int

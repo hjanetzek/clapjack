@@ -11,6 +11,7 @@
 pub mod json;
 pub mod mpe;
 pub mod params;
+pub mod pool;
 pub mod presets;
 pub mod tool;
 
@@ -419,6 +420,66 @@ pub unsafe extern "C" fn clapjack_params_report(plugin: *const ClapjackPluginImp
             let _ = writeln!(out, "{line}");
         }
         let _ = out.flush();
+    })
+}
+
+/// The process's pool for CLAP's thread-pool (pool.rs), once
+static POOL: std::sync::OnceLock<&'static pool::Pool> = std::sync::OnceLock::new();
+
+/// `helpers` threads for the plugins' tasks (clap.thread-pool, offered from now on): before the plugin is loaded, once
+/// per process. False when it was done already or the threads couldn't be made.
+#[no_mangle]
+pub extern "C" fn clapjack_set_threads(helpers: u32) -> bool {
+    guard(false, || {
+        if POOL.get().is_some() {
+            return false;
+        }
+        let pool: &'static pool::Pool = Box::leak(Box::new(pool::Pool::new(helpers.min(64))));
+        struct Runner(&'static pool::Pool);
+        impl oscairn_clap_host::TaskRunner for Runner {
+            fn run(&self, tasks: u32, task: &(dyn Fn(u32) + Sync)) -> bool {
+                self.0.run(tasks, task)
+            }
+        }
+        POOL.set(pool).is_ok() && oscairn_clap_host::set_task_runner(Box::new(Runner(pool)))
+    })
+}
+
+/// The pool's helpers, what it ran (requests, tasks, the tasks a helper ran) and whether the helpers were refused
+/// real-time scheduling (1: tasks run serially); all 0 without one.
+///
+/// # Safety
+/// `out` five numbers or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_thread_stats(out: *mut u64) {
+    guard((), || {
+        let st = POOL.get().map(|p| p.stats()).unwrap_or_default();
+        if !out.is_null() {
+            // SAFETY: the caller's five numbers.
+            unsafe { std::slice::from_raw_parts_mut(out, 5) }.copy_from_slice(&[u64::from(st.helpers), st.requests, st.tasks, st.helped, u64::from(st.refused)]);
+        }
+    })
+}
+
+/// The plugin's processed blocks, their time in all and the longest, in microseconds, the blocks it slept through and
+/// its process errors (a failed plugin is called no more), into `out[5]` (Oscairn's statistics). Any thread.
+///
+/// # Safety
+/// A live plugin or NULL; `out` five numbers or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_block_stats(plugin: *const ClapjackPluginImpl, out: *mut f64) {
+    guard((), || {
+        // SAFETY: the caller's.
+        let (Some(p), false) = (unsafe { plugin.as_ref() }, out.is_null()) else { return };
+        let st = p.instance.statistics();
+        // SAFETY: the caller's five numbers.
+        unsafe { std::slice::from_raw_parts_mut(out, 5) }.copy_from_slice(&[
+            st.blocks as f64,
+            st.cpu_microseconds,
+            st.maximum_microseconds,
+            st.idle_blocks as f64,
+            st.process_errors as f64,
+        ]);
     })
 }
 

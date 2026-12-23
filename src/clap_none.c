@@ -61,6 +61,12 @@ jalv_clap_print_params(Jalv* const jalv)
 }
 
 void
+jalv_clap_print_threads(Jalv* const jalv)
+{
+  (void)jalv;
+}
+
+void
 jalv_clap_print_presets(Jalv* const jalv)
 {
   (void)jalv;
