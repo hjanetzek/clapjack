@@ -64,9 +64,10 @@ enum tpi_kind {
   TPI_SET     = 1, ///< value at t
   TPI_RAMP    = 2, ///< from the current value at t to value at t + dur_us
   TPI_RELEASE = 3, ///< the target is no longer automated (keeps its value)
-  TPI_MOD     = 4  ///< an offset around the target's value, which it doesn't change (CLAP's PARAM_MOD;
-                   ///< clapjack: only on parameters the plugin marks modulatable; dur_us: ramped from the
-                   ///< offset it has; RELEASE ends it, the offset back to 0)
+  TPI_MOD     = 4  ///< an offset around the target's value, which it doesn't change (CLAP's PARAM_MOD),
+                   ///< ramped from the offset it has over dur_us; RELEASE ends it (offset 0). Only for
+                   ///< targets that take modulation (CLAP: parameters marked modulatable); a host counts
+                   ///< it invalid elsewhere (jalv's LV2 controls: always)
 };
 
 enum tpi_flags {
