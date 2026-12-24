@@ -72,6 +72,16 @@ typedef struct {
                       ///< what presets and states store; read by the main thread,
                       ///< written by it too: jalv_automation_set_base())
   float    written;   ///< Ports: the value the automation wrote last
+  // clapjack: CLAP's modulation (TPI_MOD), an offset around the value, apart from it
+  bool    modulatable;  ///< A CLAP parameter that takes it
+  bool    mod_active;   ///< Has an offset segment
+  bool    mod_sent_valid; ///< mod_sent reached the plugin
+  bool    mod_resend;   ///< Released while bypassed: the offset 0 not sent yet
+  int64_t ma0;          ///< Offset segment start (absolute frame)
+  int64_t ma1;          ///< Offset segment end (a step: ma1 = ma0)
+  float   m0;           ///< Offset at ma0
+  float   m1;           ///< Offset from ma1 on
+  float   mod_sent;     ///< The offset last sent
 } Target;
 
 struct JalvAutomationImpl {
@@ -165,6 +175,7 @@ automation_new(Jalv* const       jalv,
       t->is_prop  = true;
       t->property = control->id.property; // a CLAP parameter's id (the same union)
       t->dense    = control->type == CLAP_PARAM;
+      t->modulatable = t->dense && control->is_modulatable;
       t->valid    = control->is_writable && control->value_type != jalv->forge.Path &&
                  control->value_type != jalv->forge.String &&
                  control->value_type != jalv->forge.URID &&
@@ -400,17 +411,54 @@ write_automated_control(JalvProcess* const proc,
 }
 
 static void
-add_event(JalvAutomation* const aut,
-          const uint32_t        frame,
-          const uint32_t        control,
-          const float           value)
+add_any_event(JalvAutomation* const aut,
+              const uint32_t        frame,
+              const uint32_t        control,
+              const float           value,
+              const bool            mod)
 {
   if (aut->n_events < MAX_EVENTS) {
     JalvAutomationEvent* const ev = &aut->events[aut->n_events++];
     ev->frame                     = frame;
     ev->control                   = control;
     ev->value                     = value;
+    ev->mod                       = mod;
   }
+}
+
+static void
+add_event(JalvAutomation* const aut,
+          const uint32_t        frame,
+          const uint32_t        control,
+          const float           value)
+{
+  add_any_event(aut, frame, control, value, false);
+}
+
+/// clapjack: a CLAP parameter's offset (its modulation) at x
+static float
+mod_value(const Target* const t, const int64_t x)
+{
+  if (!t->mod_active) {
+    return t->mod_sent_valid ? t->mod_sent : 0.0f;
+  }
+  if (x >= t->ma1 || t->ma1 <= t->ma0) {
+    return x < t->ma0 ? t->m0 : t->m1;
+  }
+  if (x <= t->ma0) {
+    return t->m0;
+  }
+  return tpi_ramp_value(t->m0, t->m1, (double)(x - t->ma0) / (double)(t->ma1 - t->ma0), false);
+}
+
+/// clapjack: the offset sent to the plugin at a frame of the block
+static void
+send_mod(JalvAutomation* const aut, const uint32_t frame, const uint32_t control, const float offset)
+{
+  Target* const t = &aut->targets[control];
+  add_any_event(aut, frame, control, offset, true);
+  t->mod_sent       = offset;
+  t->mod_sent_valid = true;
 }
 
 /// Apply a record due at frame (of the cycle; < 0: before it)
@@ -460,7 +508,34 @@ apply_record(JalvAutomation* const  aut,
     // A ramp starts from where the target is at its start, and is sampled at the
     // block starts from then on (a late one at this block's start, by now)
     break;
+  case TPI_MOD:
+    // clapjack: CLAP's modulation, an offset around the parameter's value (which it doesn't
+    // change: presets, states and the plugin's UI keep it); only where the plugin takes it
+    if (!t->modulatable) {
+      ++aut->invalid;
+      return;
+    }
+    {
+      const float   now = mod_value(t, at);
+      const int64_t dur = (int64_t)((double)ev->dur_us * aut->sample_rate / 1e6 + 0.5);
+      t->m0             = ev->dur_us ? now : ev->value;
+      t->m1             = ev->value;
+      t->ma0            = at;
+      t->ma1            = at + (ev->dur_us && dur > 0 ? dur : 0);
+      t->mod_active     = true;
+      t->mod_resend     = false;
+      if (t->ma1 == t->ma0) {
+        send_mod(aut, frame < 0 ? 0U : (uint32_t)frame, ev->target, ev->value);
+      }
+    }
+    return;
   case TPI_RELEASE:
+    if (t->mod_active || (t->mod_sent_valid && t->mod_sent != 0.0f)) {
+      // Its modulation ends too: the offset back to 0
+      t->mod_active = false;
+      t->mod_resend = false;
+      send_mod(aut, frame < 0 ? 0U : (uint32_t)frame, ev->target, 0.0f);
+    }
     if (t->active && is_prop) {
       // Released: from now on the property is the plugin's (a set, a preset, the
       // plugin UI change it and the plugin reports it), and the next ramp starts
@@ -501,6 +576,27 @@ sample_segments(JalvAutomation* const aut, const uint32_t nframes)
 {
   for (uint32_t i = 0U; i < aut->n_targets; ++i) {
     Target* const t = &aut->targets[i];
+    if (t->mod_resend && !t->mod_active) {
+      send_mod(aut, 0U, i, 0.0f); // released while bypassed
+      t->mod_resend = false;
+    }
+    if (t->mod_active) {
+      // Its offset: a ramp's every DENSE_FRAMES frames of the block, a step the plugin
+      // didn't get (bypassed) at its start
+      for (uint32_t x = 0U; x < nframes; x += DENSE_FRAMES) {
+        const int64_t at = aut->abs_f0 + x;
+        if (at < t->ma0 || (at == t->ma0 && t->ma1 > t->ma0)) {
+          continue;
+        }
+        const float m = mod_value(t, at);
+        if (!t->mod_sent_valid || m != t->mod_sent) {
+          send_mod(aut, x, i, m);
+        }
+        if (at >= t->ma1) {
+          break;
+        }
+      }
+    }
     if (t->resend && !t->active) {
       add_event(aut, 0U, i, t->kept);
       t->resend     = false;
@@ -653,12 +749,19 @@ jalv_automation_bypassed(JalvProcess* const proc)
     if (t->active && t->is_prop) {
       t->sent_valid = false; // Sent again when the plugin runs
     }
+    if (t->mod_active) {
+      t->mod_sent_valid = false; // its offset too
+    }
   }
   // Released in this cycle (or kept values sent again in it): what they keep is
   // sent when the plugin runs
   for (uint32_t e = 0U; e < aut->n_events; ++e) {
     Target* const t = &aut->targets[aut->events[e].control];
-    if (!t->active) {
+    if (aut->events[e].mod) {
+      if (!t->mod_active) {
+        t->mod_resend = true; // the offset 0 of a release
+      }
+    } else if (!t->active) {
       t->resend = true;
     }
   }
@@ -678,6 +781,9 @@ jalv_automation_forge(const JalvProcess* const          proc,
                       void* const                      buf)
 {
   const JalvAutomation* const aut = proc_automation(proc);
+  if (ev->mod) {
+    return NULL; // clapjack's CLAP modulation: no LV2 property has it
+  }
   LV2_Atom_Forge              forge = aut->forge;
   LV2_Atom_Forge_Frame        frame;
   lv2_atom_forge_set_buffer(&forge, (uint8_t*)buf, JALV_AUTOMATION_ATOM_SIZE);
@@ -1081,10 +1187,13 @@ jalv_automation_command(Jalv* const jalv, const char* const cmd)
     ev.kind = TPI_SET;
   } else if (sscanf(s, "ramp %u %f %u%n", &index, &value, &dur, &n) == 3) {
     ev.kind = TPI_RAMP;
+  } else if (sscanf(s, "mod %u %f %u%n", &index, &value, &dur, &n) == 3 ||
+             (dur = 0U, sscanf(s, "mod %u %f%n", &index, &value, &n) == 2)) {
+    ev.kind = TPI_MOD; // clapjack: a CLAP parameter's modulation (an offset), ramped over DUR us
   } else if (sscanf(s, "release %u%n", &index, &n) == 1) {
     ev.kind = TPI_RELEASE;
   } else if (at) {
-    fprintf(stderr, "error: automation: expected set, ramp or release after the time\n");
+    fprintf(stderr, "error: automation: expected set, ramp, mod or release after the time\n");
     return true;
   } else {
     return false; // not an automation command
@@ -1112,6 +1221,10 @@ jalv_automation_command(Jalv* const jalv, const char* const cmd)
 
   if (index >= jalv->controls.n_controls) {
     fprintf(stderr, "error: control index out of range\n");
+    return true;
+  }
+  if (ev.kind == TPI_MOD && !jalv->controls.controls[index]->is_modulatable) {
+    fprintf(stderr, "error: automation: control %u takes no modulation\n", index);
     return true;
   }
 

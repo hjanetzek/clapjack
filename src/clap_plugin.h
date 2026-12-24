@@ -56,6 +56,7 @@ enum {
   CLAPJACK_PARAM_HIDDEN   = 1 << 2, ///< Not for the user
   CLAPJACK_PARAM_READONLY = 1 << 3, ///< The plugin's output, not settable
   CLAPJACK_PARAM_BYPASS   = 1 << 4, ///< The plugin's own bypass
+  CLAPJACK_PARAM_MODULATABLE = 1 << 10, ///< Takes CLAP's modulation (PARAM_MOD: an offset around its value)
 };
 
 /// A parameter

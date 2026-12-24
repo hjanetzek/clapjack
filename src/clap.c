@@ -112,6 +112,7 @@ new_clap_control(LilvWorld* const            world,
   control->is_writable    = !(param->flags & CLAPJACK_PARAM_READONLY);
   control->is_readable    = param->flags & CLAPJACK_PARAM_READONLY;
   control->is_hidden      = param->flags & CLAPJACK_PARAM_HIDDEN;
+  control->is_modulatable = param->flags & CLAPJACK_PARAM_MODULATABLE;
   return control;
 }
 

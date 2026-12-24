@@ -57,6 +57,7 @@ typedef struct {
   bool        is_writable;    ///< Writable (input)
   bool        is_readable;    ///< Readable (output)
   bool        is_hidden;      ///< Hidden from UI
+  bool        is_modulatable; ///< clapjack: a CLAP parameter that takes modulation (TPI_MOD)
 } Control;
 
 /// Set of plugin controls

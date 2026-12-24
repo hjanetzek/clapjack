@@ -191,8 +191,8 @@ Oscairn's Basic Synth and Delay; the other tests with Kars, OneTrick KEYS, OB-Xf
 
 ## Timed automation
 
-The TPI area of ZYNTHIAN.md (`--automation-fd`, `--automation-shm`, the command line's `at`, `ramp`, `release`,
-`automation stats`; targets are control indices) drives a CLAP plugin's parameters as it drives an LV2 plugin's
+The TPI area of ZYNTHIAN.md (`--automation-fd`, `--automation-shm`, the command line's `at`, `ramp`, `mod`,
+`release`, `automation stats`; targets are control indices) drives a CLAP plugin's parameters as it drives an LV2 plugin's
 properties, with their rules:
 
 - A SET is a CLAP parameter event at its frame (an LV2 control port gets one value per block). A RAMP is a value
@@ -201,8 +201,15 @@ properties, with their rules:
 - Automated values print no #CTR> line; the host's own values (set, a preset or state) still do as above.
 - A state or preset stores what the plugin has: the automated value, as an LV2 property's. `base` does nothing for
   a parameter the automation drives (as for a property).
+- A MOD record (TPI_MOD, the command line's `mod N OFFSET [DUR]`) is CLAP's modulation: PARAM_MOD with the offset,
+  in the parameter's units, around its value. The value itself stays: a set, a preset, the state and the plugin's
+  window keep it, and an offset holds across sets of it (base 0.5, offset -0.25: the plugin plays 0.25; set to 1, it
+  plays 0.75). With DUR (us) the offset ramps from the one it has, every 32 frames; RELEASE ends it (offset 0) and
+  the value automation together. Only for parameters the plugin marks modulatable (`"modulatable":true` of `#PAR>`
+  and `--describe`): other targets count it invalid (`automation stats`), the command line says
+  `error: automation: control N takes no modulation`. Offsets lost while bypassed are sent again after it.
 
-Not yet: TPI_MOD as CLAP modulation, CLAP's state-context for presets, the plugin's own window (`ui`), SysEx, block
+Not yet: CLAP's state-context for presets, the plugin's own window (`ui`), SysEx, block
 lengths beyond the one the plugin was made for, a pool that grows with the plugin's load (helpers are fixed by
 `--threads`).
 
@@ -215,6 +222,9 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
 - `test/test_clap_protocol.py build/clapjack`: the protocol above with Kars.
 - `test/test_clap_automation.py build/clapjack`: timed automation of Kars's volume on a held note (`at`, `ramp`,
   `release`, no echoes, `automation stats`); levels compared as ratios, since Kars's note decays.
+- `test/test_clap_mod.py build/clapjack`: modulation (`mod`) of Oscairn's Basic Synth's level on a held note: an
+  offset sounds as a plain set of the sum while the parameter keeps its value, holds across a set, ramps, ends at a
+  release; refused on a parameter that takes none.
 - `test/run_vm_tests.sh [PATH/clap-plugins.clap]`: all of them (the CLAP and the LV2 end-to-end tests) in a test VM,
   not on a desktop's audio server: zynthian-ui's `tools/vm_new.sh --owner WHO --purpose WHY NAME` (Arch), there
   `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build

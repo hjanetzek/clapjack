@@ -38,11 +38,13 @@ JALV_BEGIN_DECLS
 */
 
 
-/// A patch:Set for the control input, at a frame of the current cycle
+/// A patch:Set for the control input, at a frame of the current cycle (clapjack: a CLAP
+/// parameter's value, or with mod its modulation: the offset, CLAP's PARAM_MOD)
 typedef struct {
   uint32_t frame;
   uint32_t control;
   float    value;
+  bool     mod;
 } JalvAutomationEvent;
 
 /**

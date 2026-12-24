@@ -406,7 +406,7 @@ process_clap(JalvBackend* const         backend,
     }
     ClapjackEvent e = {0};
     e.frame         = a->frame < nframes ? a->frame : nframes - 1U;
-    e.kind          = CLAPJACK_PARAM_VALUE;
+    e.kind          = a->mod ? CLAPJACK_PARAM_MOD : CLAPJACK_PARAM_VALUE;
     e.id            = clap->param_id[a->control];
     e.value         = (double)a->value;
     uint32_t j      = n++;
