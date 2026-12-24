@@ -75,7 +75,9 @@ print_usage(const char* name, bool error)
           "  --scan      List the CLAP plugins under the paths (or CLAP_PATH's), as JSON lines\n"
           "  --describe  Describe a CLAP plugin and its parameters, as JSON lines\n"
           "  --threads N Helper threads for a CLAP plugin's tasks (clap.thread-pool), default 0\n"
-          "  --gui x11|gtk  The CLAP plugin's window (ui show): a plain X11 one, or GTK's\n\n",
+          "  --gui x11|gtk  The CLAP plugin's window (ui show): a plain X11 one, or GTK's\n"
+          "  --notes-fd FD     The note ring (zynring.h, notes with ids): an inherited fd\n"
+          "  --notes-shm NAME  The note ring: a POSIX shared memory object\n\n",
           name,
           name,
           name);
@@ -264,6 +266,11 @@ parse_option(OptionsState* const state,
   } else if (!strcmp(opt, "--gui")) {
     free(opts->clap_gui);
     opts->clap_gui = jalv_strdup(parse_argument(state, argc, argv, 'g'));
+  } else if (!strcmp(opt, "--notes-fd")) {
+    opts->notes_fd = (int)strtol(parse_argument(state, argc, argv, 'n'), NULL, 10);
+  } else if (!strcmp(opt, "--notes-shm")) {
+    free(opts->notes_shm);
+    opts->notes_shm = jalv_strdup(parse_argument(state, argc, argv, 'n'));
   } else if (!strcmp(opt, "--threads")) {
     const long n  = strtol(parse_argument(state, argc, argv, 't'), NULL, 10);
     opts->threads = n < 0 ? 0 : n > 64 ? 64 : (int)n;
@@ -646,6 +653,9 @@ jalv_frontend_run(Jalv* jalv)
   // Timed automation from an area the host made (--automation-fd / --automation-shm):
   // prints "#AUT> ready ..." before the prompt
   jalv_automation_open(jalv);
+
+  // clapjack: the note ring (--notes-fd / --notes-shm): "#NOTE> ring attached N" before the prompt
+  jalv_clap_open_notes(jalv);
 
   // The order port of the automation (--automation-order): "#AUT> order PORT"
   if (jalv->opts.automation_order) {

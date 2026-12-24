@@ -33,6 +33,8 @@ typedef struct {
   int      automation_order; ///< Register the order port automation_in (no data)
   int      jack_metadata;   ///< Set JACK port metadata (order, pretty name, CV type)
   int      threads;         ///< clapjack: helper threads of CLAP's thread-pool (--threads N), 0: none
+  int      notes_fd;        ///< clapjack: the note ring (zynring.h) as an inherited fd, 0: none
+  char*    notes_shm;       ///< clapjack: the note ring as a POSIX shared memory name
   char*    clap_gui;        ///< clapjack: the plugin windows' kind (--gui x11|gtk), NULL: x11
   int      x11_ui;          ///< zynthian: the plugin's X11 UI in a window of the console's (--x11-ui)
   int      unset_default;   ///< Preset loads set the controls the preset lacks to their defaults (-D)

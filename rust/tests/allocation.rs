@@ -65,8 +65,8 @@ fn midi(frame: u32, bytes: [u8; 3], size: u32) -> ClapjackEvent {
     ClapjackEvent { frame, kind: 1, size, data: [bytes[0], bytes[1], bytes[2], 0], ..Default::default() }
 }
 
-/// A block's events: MPE's configuration, notes on member channels, their bends and pressure, a master bend, a
-/// controller, parameter values, all notes off; the same each block
+/// A block's events: MPE's configuration, notes on member channels, their bends and pressure, note ring notes, a
+/// master bend, a controller, parameter values, all notes off; the same each block
 fn block_events() -> Vec<ClapjackEvent> {
     let mut e = vec![midi(0, [0xb0, 101, 0], 3), midi(0, [0xb0, 100, 6], 3), midi(0, [0xb0, 6, 15], 3)];
     for (i, ch) in (1u8..9).enumerate() {
@@ -74,6 +74,10 @@ fn block_events() -> Vec<ClapjackEvent> {
         e.push(midi(f, [0x90 | ch, 60 + ch, 100], 3));
         e.push(midi(f + 1, [0xe0 | ch, 0, 0x50], 3));
         e.push(midi(f + 2, [0xd0 | ch, 90, 0], 2));
+    }
+    // Two notes of the note ring on one key, under zynthian's ids (kind 4), and their note offs
+    for (f, status, id) in [(100, 0x90, 1 << 28 | 7), (101, 0x90, 2 << 28 | 8), (140, 0x80, 1 << 28 | 7), (141, 0x80, 2 << 28 | 8)] {
+        e.push(ClapjackEvent { frame: f, kind: 4, id, size: 3, data: [status, 40, 100, 0], ..Default::default() });
     }
     e.push(midi(150, [0xe0, 0x7f, 0x7f], 3));
     e.push(midi(160, [0xb0, 1, 64], 3));

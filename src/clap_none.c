@@ -5,6 +5,7 @@
 // process.clap stays NULL). clapjack, built with -Dclap=enabled, links src/clap.c and the Rust CLAP host instead.
 
 #include "clap.h"
+#include "clap_notes.h"
 #include "clap_plugin.h"
 
 #include <stdbool.h>
@@ -71,6 +72,20 @@ bool
 jalv_clap_window_shown(const Jalv* const jalv)
 {
   (void)jalv;
+  return false;
+}
+
+void
+jalv_clap_open_notes(Jalv* const jalv)
+{
+  (void)jalv;
+}
+
+bool
+jalv_clap_notes(Jalv* const jalv, const char* const line)
+{
+  (void)jalv;
+  (void)line;
   return false;
 }
 
@@ -160,4 +175,20 @@ clapjack_output_events(ClapjackPlugin* const plugin, ClapjackEvent* const events
   (void)events;
   (void)max;
   return 0U;
+}
+
+uint32_t
+jalv_clap_notes_read(JalvClapNotes* const notes,
+                     const uint32_t       f0,
+                     const uint32_t       nframes,
+                     ClapjackEvent* const events,
+                     const uint32_t       n,
+                     const uint32_t       max)
+{
+  (void)notes;
+  (void)f0;
+  (void)nframes;
+  (void)events;
+  (void)max;
+  return n;
 }

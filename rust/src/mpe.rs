@@ -47,6 +47,9 @@ struct Slot {
     channel: u8,
     key: u8,
     released_at: i64,
+    /// The note's id from the note ring (zynthian's, > NOTE_IDS), the one its events carry; NONE: clapjack's own (the
+    /// slot's index)
+    ext: i32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -131,11 +134,15 @@ pub struct NoteIn {
     ends: [End; ENDS_PER_BLOCK],
     n_ends: usize,
     pub lost: u64,
+    /// Notes come from the note ring (ring_note): JACK MIDI's note ons and offs are skipped
+    ring: bool,
+    /// JACK MIDI note ons and offs skipped while the ring gives the notes
+    pub ignored: u64,
 }
 
 impl NoteIn {
     pub fn new(mode: Mode, rate: f64) -> Box<NoteIn> {
-        let free_slot = Slot { state: State::Free, ended: false, channel: 0, key: 0, released_at: 0 };
+        let free_slot = Slot { state: State::Free, ended: false, channel: 0, key: 0, released_at: 0, ext: NONE };
         let mut n = Box::new(NoteIn {
             mode,
             key_id: [[NONE; 128]; 16],
@@ -154,6 +161,8 @@ impl NoteIn {
             ends: [End::default(); ENDS_PER_BLOCK],
             n_ends: 0,
             lost: 0,
+            ring: false,
+            ignored: 0,
         });
         // Taken from the top: id 0 first
         for (i, f) in n.free.iter_mut().enumerate() {
@@ -164,6 +173,29 @@ impl NoteIn {
 
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// Whether the notes come from the note ring (ring_note) and JACK MIDI's note ons and offs are skipped. Its other
+    /// messages still count: expressions of an MPE member channel address the ring's note sounding there.
+    pub fn set_ring(&mut self, ring: bool) {
+        self.ring = ring;
+    }
+
+    /// The id the plugin knows a slot's note by: the ring's, else the slot's index (NONE and SKIPPED as they are)
+    fn public(&self, id: i32) -> i32 {
+        match usize::try_from(id) {
+            Ok(i) if i < NOTE_IDS && self.slots[i].ext >= 0 => self.slots[i].ext,
+            _ => id,
+        }
+    }
+
+    /// The slot of a note the plugin knows by `id`: its own index, or the one holding the ring's id
+    fn slot_of(&self, id: i32) -> Option<usize> {
+        let i = usize::try_from(id).ok()?;
+        if i < NOTE_IDS {
+            return (self.slots[i].ext < 0).then_some(i);
+        }
+        (0..NOTE_IDS).find(|&j| self.slots[j].ext == id && self.slots[j].state != State::Free)
     }
 
     /// The ids sounding or waiting for their NOTE_END
@@ -178,7 +210,7 @@ impl NoteIn {
         for i in 0..NOTE_IDS {
             if self.slots[i].state == State::Released && self.now - self.slots[i].released_at >= self.hold {
                 let s = self.slots[i];
-                self.report(End { id: i as i32, channel: s.channel.into(), key: s.key.into(), timeout: true });
+                self.report(End { id: self.public(i as i32), channel: s.channel.into(), key: s.key.into(), timeout: true });
                 self.free_id(i);
             }
         }
@@ -224,13 +256,11 @@ impl NoteIn {
     /// and key of clapjack's own note for an id of its own; as it came for -1 (a plugin given MIDI, or a note without
     /// an id); an id with no note (ended already) changes nothing
     pub fn note_end_at(&mut self, id: i32, channel: i16, key: i16) {
-        let Ok(i) = usize::try_from(id) else {
+        if id < 0 {
             self.report(End { id: NONE, channel, key, timeout: false });
             return;
-        };
-        if i >= NOTE_IDS {
-            return;
         }
+        let Some(i) = self.slot_of(id) else { return };
         let s = self.slots[i];
         let end = End { id, channel: s.channel.into(), key: s.key.into(), timeout: false };
         match s.state {
@@ -258,7 +288,7 @@ impl NoteIn {
         }
         self.n_free -= 1;
         let i = self.free[self.n_free] as usize;
-        self.slots[i] = Slot { state: State::Held, ended: false, channel, key, released_at: 0 };
+        self.slots[i] = Slot { state: State::Held, ended: false, channel, key, released_at: 0, ext: NONE };
         i as i32
     }
 
@@ -288,6 +318,10 @@ impl NoteIn {
         }
         let raw = |out: &mut dyn FnMut(Event) -> bool| out(Event::midi(data[0], *data.get(1).unwrap_or(&0), *data.get(2).unwrap_or(&0), frame, port));
         let Mode::Clap { also_midi } = self.mode else {
+            if self.ring && (data[0] & 0xe0) == 0x80 {
+                self.ignored += 1; // a note on or off: the ring gives them
+                return;
+            }
             if !raw(out) {
                 self.dropped += 1;
             }
@@ -298,6 +332,10 @@ impl NoteIn {
         let port = i32::from(port);
 
         if (kind == 0x80 || kind == 0x90) && data.len() == 3 {
+            if self.ring {
+                self.ignored += 1; // the ring gives the notes (JACK MIDI's are their copies)
+                return;
+            }
             let on = kind == 0x90 && byte(2) != 0;
             self.note(frame, channel, byte(1), byte(2), on, port, out);
             return;
@@ -332,7 +370,7 @@ impl NoteIn {
             0xd0 if data.len() == 2 => out(expression(CLAP_NOTE_EXPRESSION_PRESSURE, frame, NONE, port, channel.into(), -1, f64::from(byte(1)) / 127.0)),
             0xa0 if data.len() == 3 => {
                 // Poly pressure: one key, under its note's id
-                let id = self.key_id[channel as usize][byte(1) as usize].max(NONE);
+                let id = self.public(self.key_id[channel as usize][byte(1) as usize].max(NONE));
                 out(expression(CLAP_NOTE_EXPRESSION_PRESSURE, frame, id, port, channel.into(), byte(1).into(), f64::from(byte(2)) / 127.0))
             }
             _ => {
@@ -356,7 +394,7 @@ impl NoteIn {
                 return;
             }
             // A note off with no room keeps its key held, so a later one still ends it
-            if out(note_event(CLAP_EVENT_NOTE_OFF, frame, id, port, channel.into(), key.into(), v)) {
+            if out(note_event(CLAP_EVENT_NOTE_OFF, frame, self.public(id), port, channel.into(), key.into(), v)) {
                 if id >= 0 {
                     self.release_id(id, frame);
                 }
@@ -367,7 +405,7 @@ impl NoteIn {
         }
         if id >= 0 {
             // The key again while it sounds: the old note ends first, so no voice is left without its note off
-            if !out(note_event(CLAP_EVENT_NOTE_OFF, frame, id, port, channel.into(), key.into(), 0.0)) {
+            if !out(note_event(CLAP_EVENT_NOTE_OFF, frame, self.public(id), port, channel.into(), key.into(), 0.0)) {
                 self.dropped += 1;
                 return;
             }
@@ -386,16 +424,71 @@ impl NoteIn {
         }
         self.key_id[c][k] = id;
         self.chan_id[c] = id;
-        // A note of a zone's member channel starts with what the master sent
+        self.master_to(frame, id, channel, key, port, out);
+    }
+
+    /// A note of a zone's member channel starts with what the master sent
+    fn master_to(&mut self, frame: u32, id: i32, channel: u8, key: u8, port: i32, out: &mut impl FnMut(Event) -> bool) {
         if let Some((zi, true)) = self.role(channel) {
+            let public = self.public(id);
             for (x, value) in self.zones[zi].master.into_iter().enumerate() {
                 if let Some(value) = value {
-                    if !out(expression(EXPRESSIONS[x], frame, id, port, channel.into(), key.into(), value)) {
+                    if !out(expression(EXPRESSIONS[x], frame, public, port, channel.into(), key.into(), value)) {
                         self.dropped += 1;
                     }
                 }
             }
         }
+    }
+
+    /// A note on or off from the note ring at `frame`, as the port takes it: its `id` (the ring's, zynthian's; 0 or
+    /// less: none) is the CLAP note id its events carry and the plugin's NOTE_END comes back with, and two notes of one
+    /// key are two notes. A note off finds its note by the id, not by the key. Without an id, or for a port that takes
+    /// MIDI, it is a note as JACK MIDI's are.
+    pub fn ring_note(&mut self, frame: u32, data: &[u8], id: i32, port: u16, out: &mut impl FnMut(Event) -> bool) {
+        if data.len() != 3 || !matches!(data[0] & 0xf0, 0x80 | 0x90) {
+            return;
+        }
+        let (channel, key, velocity) = (data[0] & 0x0f, data[1] & 0x7f, data[2] & 0x7f);
+        let on = data[0] & 0xf0 == 0x90 && velocity != 0;
+        if self.mode == Mode::Raw {
+            if !out(Event::midi(data[0], key, velocity, frame, port)) {
+                self.dropped += 1;
+            }
+            return;
+        }
+        let port = i32::from(port);
+        if id <= 0 {
+            self.note(frame, channel, key, velocity, on, port, out);
+            return;
+        }
+        let v = f64::from(velocity) / 127.0;
+        if !on {
+            let Some(i) = (0..NOTE_IDS).find(|&j| self.slots[j].ext == id && self.slots[j].state == State::Held) else {
+                return; // its note on never reached the plugin (no free id, no room), or it is off already
+            };
+            if out(note_event(CLAP_EVENT_NOTE_OFF, frame, id, port, channel.into(), key.into(), v)) {
+                self.release_id(i as i32, frame);
+            } else {
+                self.dropped += 1;
+            }
+            return;
+        }
+        let slot = self.take_id(channel, key);
+        if slot < 0 {
+            self.skipped += 1;
+            return;
+        }
+        self.slots[slot as usize].ext = id;
+        if !out(note_event(CLAP_EVENT_NOTE_ON, frame, id, port, channel.into(), key.into(), v)) {
+            self.free_id(slot as usize);
+            self.dropped += 1;
+            return;
+        }
+        let (c, k) = (channel as usize, key as usize);
+        self.key_id[c][k] = slot; // poly pressure and member channel expressions address the newest
+        self.chan_id[c] = slot;
+        self.master_to(frame, slot, channel, key, port, out);
     }
 
     /// Every note of `channel` is off (all notes off, all sound off): the plugin ends them itself
@@ -491,7 +584,7 @@ impl NoteIn {
             // The note sounding on the member channel (the whole channel when none does)
             let id = self.chan_id[channel as usize];
             let key = if id >= 0 { i32::from(self.slots[id as usize].key) } else { -1 };
-            if !out(expression(EXPRESSIONS[x], frame, id, port, channel.into(), key, value)) {
+            if !out(expression(EXPRESSIONS[x], frame, self.public(id), port, channel.into(), key, value)) {
                 self.dropped += 1;
             }
             return true;
@@ -500,7 +593,7 @@ impl NoteIn {
         self.zones[zi].master[x] = Some(value);
         for i in 0..NOTE_IDS {
             let s = self.slots[i];
-            if s.state == State::Held && is_member(zi, zone.members, s.channel) && !out(expression(EXPRESSIONS[x], frame, i as i32, port, s.channel.into(), s.key.into(), value)) {
+            if s.state == State::Held && is_member(zi, zone.members, s.channel) && !out(expression(EXPRESSIONS[x], frame, self.public(i as i32), port, s.channel.into(), s.key.into(), value)) {
                 self.dropped += 1;
             }
         }
@@ -590,6 +683,73 @@ mod tests {
     const BRIGHTNESS: u16 = expr(CLAP_NOTE_EXPRESSION_BRIGHTNESS);
     /// MPE's configuration message: `members` member channels of the lower zone (master channel 1)
     const LOWER_15: [&[u8]; 3] = [&[0xb0, 101, 0], &[0xb0, 100, 6], &[0xb0, 6, 15]];
+
+    /// What `ring_note` made of the ring's notes (message, id)
+    fn ring(n: &mut NoteIn, notes: &[(&[u8], i32)]) -> Vec<(u16, i32, i16, i16, f64)> {
+        let mut got = Vec::new();
+        for (m, id) in notes {
+            n.ring_note(0, m, *id, 0, &mut |e: Event| {
+                got.push(describe(&e));
+                true
+            });
+        }
+        got
+    }
+
+    /// Two of zynthian's note ids (origin 1 and 2, in bits 28 to 30)
+    const A: i32 = 1 << 28 | 5;
+    const B: i32 = 2 << 28 | 9;
+
+    #[test]
+    fn ring_notes_carry_their_own_ids() {
+        let mut n = NoteIn::new(CLAP_ONLY, 1000.0);
+        let v = 100.0 / 127.0;
+        // Two notes of one key are two notes; each note off finds its own by the id
+        assert_eq!(ring(&mut n, &[(&[0x90, 60, 100], A), (&[0x90, 60, 100], B), (&[0x80, 60, 0], A)]), [
+            (CLAP_EVENT_NOTE_ON, A, 0, 60, v),
+            (CLAP_EVENT_NOTE_ON, B, 0, 60, v),
+            (CLAP_EVENT_NOTE_OFF, A, 0, 60, 0.0),
+        ]);
+        assert_eq!(n.ids_in_use(), 2, "A waits for its NOTE_END, B sounds");
+        // The plugin's NOTE_END comes back with the ring's id, its channel and key
+        n.begin_block();
+        n.end_block(64, &[end_of(A, 0, 60)]);
+        assert_eq!(n.take_ends(), [End { id: A, channel: 0, key: 60, timeout: false }]);
+        assert_eq!(n.ids_in_use(), 1);
+        // A note off whose note is off already, or never was, sends nothing
+        assert!(ring(&mut n, &[(&[0x80, 60, 0], A), (&[0x80, 61, 0], 1 << 28 | 77)]).is_empty());
+        // No NOTE_END: the hold runs out, reported with the ring's id
+        ring(&mut n, &[(&[0x90, 60, 0], B)]); // velocity 0: a note off
+        n.end_block(2000, &[]);
+        n.begin_block();
+        assert_eq!(n.take_ends(), [End { id: B, channel: 0, key: 60, timeout: true }]);
+        assert_eq!(n.ids_in_use(), 0);
+        // Without an id: a note as JACK MIDI's, under clapjack's own id
+        let own = ring(&mut n, &[(&[0x91, 62, 100], 0)]);
+        assert!(matches!(own[..], [(CLAP_EVENT_NOTE_ON, id, 1, 62, _)] if (0..NOTE_IDS as i32).contains(&id)), "{own:?}");
+    }
+
+    #[test]
+    fn with_the_ring_jack_notes_are_skipped_and_expressions_address_the_rings() {
+        let mut n = NoteIn::new(CLAP_ONLY, 48000.0);
+        n.set_ring(true);
+        assert!(run(&mut n, &LOWER_15).is_empty());
+        assert!(run(&mut n, &[&[0x91, 60, 100], &[0x81, 60, 0]]).is_empty(), "JACK's copies of the ring's notes");
+        assert_eq!(n.ignored, 2);
+        ring(&mut n, &[(&[0x91, 60, 100], A)]);
+        assert_eq!(run(&mut n, &[&[0xe1, 0, 0x50], &[0xa1, 60, 127]]), [
+            (TUNING, A, 1, 60, 0.25 * MPE_MEMBER_BEND), // the member channel's note: the ring's
+            (PRESSURE, A, 1, 60, 1.0),                  // poly pressure on its key
+        ]);
+        n.set_ring(false);
+        assert_eq!(run(&mut n, &[&[0x92, 64, 100]]).len(), 1, "without the ring JACK's notes play again");
+        // A port that takes MIDI: the ring's notes as MIDI, JACK's skipped
+        let mut raw = NoteIn::new(Mode::Raw, 48000.0);
+        raw.set_ring(true);
+        assert!(run(&mut raw, &[&[0x90, 60, 100]]).is_empty());
+        assert_eq!(ring(&mut raw, &[(&[0x90, 60, 100], A)]), [(CLAP_EVENT_MIDI, -1, -1, -1, f64::from(0x90))]);
+        assert_eq!(run(&mut raw, &[&[0xb0, 7, 100]]).len(), 1, "other MIDI still goes");
+    }
 
     #[test]
     fn dialects_choose_the_mode() {

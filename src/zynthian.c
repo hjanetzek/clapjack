@@ -596,6 +596,8 @@ zyn_process_command(Jalv* const jalv, const char* const line)
     zyn_print_controls(jalv, false, true);
   } else if (jalv->process.clap && !strncmp(line, "ui ", 3)) {
     jalv_clap_ui(jalv, line + 3);
+  } else if (jalv->process.clap && !strncmp(line, "notes ", 6) && jalv_clap_notes(jalv, line)) {
+    // the note ring's commands
   } else if (jalv->process.clap && !strcmp(line, "threads")) {
     jalv_clap_print_threads(jalv);
   } else if (jalv->process.clap && !strcmp(line, "params")) {

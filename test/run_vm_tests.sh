@@ -53,6 +53,7 @@ run clap_e2e test/test_clap_e2e.py build/clapjack
 run clap_protocol test/test_clap_protocol.py build/clapjack
 run clap_automation test/test_clap_automation.py build/clapjack
 run clap_mod test/test_clap_mod.py build/clapjack
+run clap_notes test/test_clap_notes.py build/clapjack
 run clap_tool test/test_clap_tool.py build/clapjack
 run clap_threads test/test_clap_threads.py build/clapjack
 # The plugins' windows on an X server of their own (Xvfb, when installed: xorg-server-xvfb)

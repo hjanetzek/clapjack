@@ -25,6 +25,7 @@ typedef enum {
   CLAPJACK_MIDI        = 1, ///< A MIDI message: data[0..size], size 1 to 3
   CLAPJACK_PARAM_VALUE = 2, ///< A parameter's plain value: id, value
   CLAPJACK_PARAM_MOD   = 3, ///< An offset around a parameter's value (CLAP's modulation): id, value
+  CLAPJACK_RING_NOTE   = 4, ///< A note on or off of the note ring: data[0..3], id the ring's note id (0: none)
 } ClapjackEventKind;
 
 /// An event of a block, at a frame of it. Inputs: in frame order.
@@ -124,6 +125,15 @@ clapjack_pop_note_end(const ClapjackPlugin* plugin, int32_t* id, int16_t* channe
 /// Ends lost for want of room since the last call. Main thread.
 uint64_t
 clapjack_note_ends_lost(const ClapjackPlugin* plugin);
+
+/// Whether the notes come from a note ring (CLAPJACK_RING_NOTE events): JACK MIDI's note ons and offs are skipped from
+/// the next block on. Any thread.
+void
+clapjack_set_ring_notes(const ClapjackPlugin* plugin, bool ring);
+
+/// JACK MIDI note ons and offs skipped for the note ring so far. Any thread.
+uint64_t
+clapjack_ring_ignored(const ClapjackPlugin* plugin);
 
 /// Show or hide the plugin's own window (its editor in a host window: X11, or the provider's), titled title;
 /// false with why in error when it can't (no window, no X display, refused). Main thread.

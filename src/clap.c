@@ -5,6 +5,7 @@
 
 #include "any_value.h"
 #include "backend.h"
+#include "clap_notes.h"
 #include "clap_plugin.h"
 #include "control.h"
 #include "jalv.h"
@@ -246,6 +247,7 @@ jalv_open_clap(Jalv* const jalv, const char* const arg)
     clap->midi_out = index++;
   }
   proc->clap = clap;
+  clap->notes = jalv_clap_notes_new(plugin);
 
   // The rings the frontends and the paused process thread read (nothing writes them yet)
   if (!settings->ring_size) {
@@ -294,6 +296,7 @@ jalv_close_clap(Jalv* const jalv)
     return;
   }
   jalv->process.clap = NULL;
+  jalv_clap_notes_free(clap->notes); // detached first: the plugin's ring flag
   clapjack_free(clap->plugin);
   // The controls' nodes are the world's: they go with jalv_close()'s free_control() first
   for (size_t i = 0U; i < jalv->controls.n_controls; ++i) {
@@ -314,6 +317,22 @@ jalv_close_clap(Jalv* const jalv)
 //-----------------------------------------------------------------------------
 // The zynthian protocol's commands
 //-----------------------------------------------------------------------------
+
+void
+jalv_clap_open_notes(Jalv* const jalv)
+{
+  JalvClap* const clap = jalv->process.clap;
+  if (clap && clap->notes && (jalv->opts.notes_fd > 0 || jalv->opts.notes_shm)) {
+    jalv_clap_notes_attach(clap->notes, jalv->opts.notes_fd, jalv->opts.notes_shm);
+  }
+}
+
+bool
+jalv_clap_notes(Jalv* const jalv, const char* const line)
+{
+  JalvClap* const clap = jalv->process.clap;
+  return clap && clap->notes && jalv_clap_notes_command(clap->notes, line);
+}
 
 /// The control of parameter `id`, or NULL
 static Control*

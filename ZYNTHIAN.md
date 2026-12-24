@@ -18,7 +18,7 @@ zynthian parts sit in their own files with small hooks in upstream's:
 Commands (one per line): `set INDEX|SYMBOL VALUE`, `SYMBOL=VALUE`, `base INDEX|SYMBOL VALUE`, `controls`, `monitors`,
 `presets`, `preset`/`presetd`/`presetn URI`, `save preset [BANK_URI,]LABEL`, `save state DIR`,
 `load state PATH`, `bypass 0|1`, `ui show|hide|toggle` (GTK, and the console with `--x11-ui`), `at`/`ramp`/`release`/`automation
-stats` (timed automation; clapjack also `mod`, CLAP modulation), `help`, `quit`. INDEX is the control's index (ports, then properties),
+stats` (timed automation; clapjack also `mod`, CLAP modulation, and `notes attach NAME|detach|stats`, the note ring), `help`, `quit`. INDEX is the control's index (ports, then properties),
 not the port index.
 
 `base` is for controls the timed automation drives: jalv keeps a base for each automated port

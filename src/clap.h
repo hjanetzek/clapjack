@@ -40,6 +40,7 @@ typedef struct {
   uint32_t        reported_latency; ///< The latency JACK was told of (UINT32_MAX: none yet)
   bool            threads_refused;  ///< The task helpers' refusal of real-time scheduling was logged
   bool            window_shown;     ///< The plugin's window is open (#GUI> shown said)
+  struct JalvClapNotesImpl* notes;  ///< The note ring's reader (clap_notes.h)
 } JalvClap;
 
 /// Whether the plugin argument names a CLAP plugin: PATH.clap, or PATH.clap#ID
@@ -84,6 +85,15 @@ jalv_clap_ui(Jalv* jalv, const char* what);
 /// Whether the plugin's window is open (false for no CLAP plugin)
 bool
 jalv_clap_window_shown(const Jalv* jalv);
+
+/// The note ring given on the command line (--notes-fd, --notes-shm), attached: "#NOTE> ring attached N" or
+/// "#NOTE> ring error WHY" before the prompt
+void
+jalv_clap_open_notes(Jalv* jalv);
+
+/// "notes attach NAME", "notes detach", "notes stats" (clap_notes.h); false: not one of them
+bool
+jalv_clap_notes(Jalv* jalv, const char* line);
 
 /// "threads": #THR> helpers N requests R tasks T helped H blocks B block_us AVG max_us MAX (CLAP's
 /// thread-pool, --threads; the plugin's processed blocks and their mean and longest time)

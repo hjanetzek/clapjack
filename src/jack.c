@@ -4,6 +4,7 @@
 #include "backend.h"
 
 #include "automation.h"
+#include "clap_notes.h"
 #include "tpi.h"
 
 #include "comm.h"
@@ -396,6 +397,10 @@ process_clap(JalvBackend* const         backend,
       memcpy(e->data, ev.buffer, ev.size);
     }
   }
+
+  // The note ring's notes due in this cycle, under their ids (before JACK MIDI's events of their frame)
+  n = jalv_clap_notes_read(
+    clap->notes, jack_last_frame_time(backend->client), nframes, clap->events, n, JALV_CLAP_MAX_EVENTS);
 
   // Timed automation: its parameter values at their frames, merged with the MIDI by frame
   const AutomationEvents aut = run_automation(backend, proc, nframes);

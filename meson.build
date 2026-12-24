@@ -587,6 +587,7 @@ if build_clap
     backend_sources + common_sources + files(
       'src/clap.c',
       'src/clap_gtk.c',
+      'src/clap_notes.c',
       'src/console/jalv_console.c',
       'src/console/parse_command.c',
       'src/console/x11_ui.c',

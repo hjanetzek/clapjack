@@ -10,7 +10,7 @@ jalv; it needs cargo and nothing from crates.io (`third_party/oscairn` vendors w
 builds offline. jalv, its JACK internal client and GUI programs are built without the CLAP host (`src/clap_none.c`)
 and are what they were: zynthian keeps jalv for LV2. Without the option (the default) nothing of clapjack is built.
 **License:** jalv stays ISC; `clapjack` contains Oscairn's code and is AGPL-3.0-or-later (a package shipping it
-says both).
+says both). `src/zynring.h` is zyncoder's, GPL-2.0-or-later, taken under its later-version clause.
 
 ## Running a CLAP plugin
 
@@ -39,6 +39,27 @@ its member channel and key. A voice whose NOTE_END didn't come within 2 s of its
 one) is `#NOTE> end ID KEY CHAN timeout`: its id is free again, but it may still sound. An end the plugin sends while
 the key is still held is printed then, once. Ends there was no room for (1024 waiting, 512 a block) are counted:
 `#NOTE> lost N`. Printed at the main loop's rate, not to the frame.
+
+**The note ring** (`--notes-fd FD`, `--notes-shm NAME`, `notes attach NAME|detach|stats`; `src/clap_notes.c`,
+`src/zynring.h`): zynthian's notes with their own ids, past JACK MIDI and MPE. The ring is zyncoder's zynring v2
+(`zynring.h`, vendored byte for byte from zyncoder's `hjanetzek/testing`: 32-byte frame-stamped MIDI records with a
+note id), made by the host in shared memory (a memfd given as an fd, or a POSIX shared memory object); clapjack claims
+one of its 4 reader cursors and prints `#NOTE> ring attached CAPACITY` (before the prompt, for the options), or
+`#NOTE> ring error WHY` (a bad header, all cursors taken, no such object). While attached:
+- the plugin's notes come from the ring: its note ons and offs at their record's frame of the cycle (a record due in
+  a later cycle waits for it, a late one plays at the cycle's start), under the record's id as CLAP's note id, so
+  two notes of one key are two notes, a note off ends the note of its id, and `#NOTE> end ID KEY CHAN …` comes
+  back with that id;
+- JACK MIDI's note ons and offs are skipped (they are the ring's copies, from the producer's port: that JACK edge
+  stays, for the graph's order). Everything else still comes from JACK MIDI: controllers, pitch bend, pressure, and
+  MPE's member channel expressions, which address the ring's note sounding on that channel;
+- the producer's watchdog may evict a reader that stalls: clapjack takes its cursor back at the next cycle
+  (`resumed` counts it; the records meanwhile are lost). Records that aren't a note on or off (or are UMP, not yet)
+  are skipped (`other`); a record due more than 2^20 frames ahead is dropped (`far`).
+`notes detach` gives the cursor back (the process thread done with the ring first): JACK MIDI's notes play again.
+`notes stats`: `#NOTE> ring stats attached=0|1 notes=N late=N resumed=N other=N far=N full=N ignored=N` (ignored:
+JACK note ons and offs skipped). Not yet: per-note expression and PARAM_MOD from the ring (their records are being
+designed on zynthian's side).
 
 **Choke** (CLAP_EVENT_NOTE_CHOKE, host to plugin: end voices at once, without release, as one drum pad chokes another
 or a stop button silences everything): to a port that takes CLAP notes alone, all sound off (controller 120) on a
@@ -84,7 +105,7 @@ the same and says `#GUI> hidden`; the editor goes with the plugin. While a windo
 events at about 60 Hz (else 15). An X error is said (`X error …, ignored`), not fatal: some editors make late requests on
 windows already gone. The window manager's atoms are made at the connection (JUCE looks some up only if they exist).
 
-**Options:** `-n`, `-b`, `-p`, `--automation-fd/-shm`, `--automation-order` (the order port) and `--jack-metadata`
+**Options:** `--notes-fd/-shm` (the note ring, above); `-n`, `-b`, `-p`, `--automation-fd/-shm`, `--automation-order` (the order port) and `--jack-metadata`
 (each port's order and pretty name, from the plugin's port name) work as for LV2. `-B` (LV2 bundles) and `-D`
 (LV2 preset defaults) don't apply to a CLAP plugin. `ui` shows the plugin's own window (Windows, above).
 
@@ -225,6 +246,10 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
 - `test/test_clap_mod.py build/clapjack`: modulation (`mod`) of Oscairn's Basic Synth's level on a held note: an
   offset sounds as a plain set of the sum while the parameter keeps its value, holds across a set, ramps, ends at a
   release; refused on a parameter that takes none.
+- `test/test_clap_notes.py build/clapjack`: the note ring, with the test as zynthian (a ring in shared memory,
+  records from its JACK cycle): ring notes sound under their ids and come back in `#NOTE> end`, two notes of one key,
+  a note at its record's frame of the cycle, JACK notes skipped while attached and playing after `notes detach`,
+  `notes attach` at run time, a bad ring refused.
 - `test/run_vm_tests.sh [PATH/clap-plugins.clap]`: all of them (the CLAP and the LV2 end-to-end tests) in a test VM,
   not on a desktop's audio server: zynthian-ui's `tools/vm_new.sh --owner WHO --purpose WHY NAME` (Arch), there
   `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build

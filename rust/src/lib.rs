@@ -38,6 +38,7 @@ pub const MAX_EVENTS: usize = 512;
 pub const CLAPJACK_MIDI: u32 = 1;
 pub const CLAPJACK_PARAM_VALUE: u32 = 2;
 pub const CLAPJACK_PARAM_MOD: u32 = 3;
+pub const CLAPJACK_RING_NOTE: u32 = 4;
 
 /// ClapjackEvent
 #[repr(C)]
@@ -104,6 +105,10 @@ pub struct ClapjackPluginImpl {
     listed: Mutex<Vec<(CString, CString)>>,
     /// Audio thread to main thread: the voices the plugin ended (#NOTE> end), and the ones lost for want of room
     note_ends: EndRing,
+    /// Main thread to audio thread: the notes come from a note ring (CLAPJACK_RING_NOTE), JACK MIDI's are skipped
+    ring_notes: std::sync::atomic::AtomicBool,
+    /// Audio thread: JACK MIDI note ons and offs it skipped for the ring
+    ring_ignored: std::sync::atomic::AtomicU64,
     /// The main thread's: the parameters as last told (rescans report what changed from them)
     params_seen: Mutex<params::Seen>,
 }
@@ -225,6 +230,8 @@ impl ClapjackPluginImpl {
             listed: Mutex::new(Vec::new()),
             params_seen: Mutex::new(seen),
             note_ends: EndRing::new(),
+            ring_notes: std::sync::atomic::AtomicBool::new(false),
+            ring_ignored: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -571,6 +578,31 @@ pub unsafe extern "C" fn clapjack_note_ends_lost(plugin: *const ClapjackPluginIm
     guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.note_ends.lost.swap(0, std::sync::atomic::Ordering::Relaxed)))
 }
 
+/// Whether the notes come from a note ring (events CLAPJACK_RING_NOTE): JACK MIDI's note ons and offs are skipped from
+/// the next block on. Any thread.
+///
+/// # Safety
+/// A live plugin or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_set_ring_notes(plugin: *const ClapjackPluginImpl, ring: bool) {
+    // SAFETY: the caller's.
+    guard((), || {
+        if let Some(p) = unsafe { plugin.as_ref() } {
+            p.ring_notes.store(ring, std::sync::atomic::Ordering::Release);
+        }
+    })
+}
+
+/// JACK MIDI note ons and offs skipped for the note ring so far. Any thread.
+///
+/// # Safety
+/// A live plugin or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_ring_ignored(plugin: *const ClapjackPluginImpl) -> u64 {
+    // SAFETY: the caller's.
+    guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.ring_ignored.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
 /// Show or hide the plugin's own window (its CLAP editor, embedded in a host window: X11 from libX11, or the provider's
 /// set by clapjack_set_window_provider), titled `title`. False with why in `error` (`size` bytes) when it can't: the
 /// plugin has none, no X display, the plugin refused. Main thread.
@@ -715,6 +747,7 @@ pub unsafe extern "C" fn clapjack_process(
         let buffer = unsafe { &mut *p.events.get() };
         // SAFETY: as the buffer.
         let notes = unsafe { &mut *p.notes.get() };
+        notes.set_ring(p.ring_notes.load(std::sync::atomic::Ordering::Acquire));
         notes.begin_block();
         let given: &[ClapjackEvent] = if events.is_null() || count == 0 {
             &[]
@@ -727,16 +760,20 @@ pub unsafe extern "C" fn clapjack_process(
             if n == buffer.len() {
                 break; // more than a block takes: the rest are dropped
             }
+            let mut push = |event| {
+                if n == buffer.len() {
+                    return false;
+                }
+                buffer[n] = event;
+                n += 1;
+                true
+            };
             if e.kind == CLAPJACK_MIDI && (1..=3).contains(&e.size) {
                 // As the note port takes it: one message may be several events (a master's expression, one a note)
-                notes.midi(e.frame, &e.data[..e.size as usize], 0, &mut |event| {
-                    if n == buffer.len() {
-                        return false;
-                    }
-                    buffer[n] = event;
-                    n += 1;
-                    true
-                });
+                notes.midi(e.frame, &e.data[..e.size as usize], 0, &mut push);
+            } else if e.kind == CLAPJACK_RING_NOTE && e.size == 3 {
+                // A note of the note ring, under its own id (i32: zynthian's ids have bit 31 clear)
+                notes.ring_note(e.frame, &e.data[..3], e.id as i32, 0, &mut push);
             } else if let Some(event) = to_event(e) {
                 buffer[n] = event;
                 n += 1;
@@ -750,6 +787,9 @@ pub unsafe extern "C" fn clapjack_process(
         notes.end_block(frames, p.instance.output_events());
         for e in notes.take_ends() {
             p.note_ends.push(*e);
+        }
+        if notes.ignored > 0 {
+            p.ring_ignored.fetch_add(std::mem::take(&mut notes.ignored), std::sync::atomic::Ordering::Relaxed);
         }
         let lost = notes.take_lost();
         if lost > 0 {
