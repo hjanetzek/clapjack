@@ -1,0 +1,370 @@
+Host windows: JUCE editors on Oscairn's X11 windows, hidden not destroyed, a process's own provider
+
+On Oscairn's X11 windows (window/x11.rs, libxcb) JUCE editors (OB-Xf, OneTrick,
+Surge XT, Firefly Synth) ended the process in clapjack's tests: their toolkit
+looks up the window-manager atoms it uses only if they exist (JUCE 8: all of
+them, WM_PROTOCOLS too), then used atom 0 (BadAtom) where no manager made
+them; and an editor destroyed and made again made late requests on windows
+already gone on its own Xlib connection (BadWindow), which Xlib's default
+handler ends the process for. So:
+- window::prepare(), before a plugin binary loads: the manager's atoms made on
+  the server (its connection kept: a bare server resets when its last client
+  closes, and forgets them), and libX11's error handler set, not fatal (a
+  toolkit that saves and restores the handler it found gets this one back);
+- show_window(false) and the person's close hide the editor and keep it (CLAP's
+  hide), destroyed with the plugin; gui_gone (the plugin's own window
+  destroyed) still destroys; window_open() says whether it is shown;
+- set_provider: a process's own windows in place of the platform's, a C table
+  (clapjack's GTK windows).
+
+diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
+index e3f7c74..395b10f 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/host.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
+@@ -417,10 +417,12 @@ pub struct Host {
+     pub control_silences: AtomicU64,
+     pub idle_blocks: AtomicU64,
+     pub output_drops: AtomicU64,
+-    gui_created: AtomicBool,
++    pub(crate) gui_created: AtomicBool,
++    pub(crate) gui_visible: AtomicBool, // the editor shown (not hidden, not closed by the person)
+     gui_show: AtomicBool,
+     gui_hide: AtomicBool,
+     gui_gone: AtomicBool,
++    gui_closed_window: AtomicBool, // the person closed the host's window (hidden, kept), where gui_gone ends the editor
+     gui_hints: AtomicBool,
+     gui_size: AtomicU64,
+     // oscairn.widget-data (RFC 0051): the feeds' ids as initialize kept them, and a bit for each the plugin says changed.
+@@ -1833,7 +1835,7 @@ fn find_gui(s: H) {
+ pub fn show_gui(s: H, title: &CStr) -> R<()> {
+     unsafe extern "C" fn closing(c: *mut c_void) {
+         // SAFETY: the window's host, alive while its window is.
+-        unsafe { H::new(c.cast()) }.gui_gone.store(true, SeqCst)
++        unsafe { H::new(c.cast()) }.gui_closed_window.store(true, SeqCst)
+     }
+     unsafe extern "C" fn resized(c: *mut c_void, w: *mut u32, h: *mut u32) {
+         // SAFETY: as closing, on the main thread.
+@@ -1919,10 +1921,25 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
+         // SAFETY: as above.
+         unsafe { window::show(window, true) };
+     }
++    s.gui_visible.store(true, SeqCst);
+     Ok(())
+ }
++/// The editor hidden with its window, kept for the next show (CLAP's hide). The main thread's.
++pub fn hide_gui(s: H) {
++    s.gui_visible.store(false, SeqCst);
++    if !s.gui_created.load(SeqCst) {
++        return;
++    }
++    s.live().call(s.gui.get().expect("the plugin's gui").hide, ());
++    let window = s.window.get();
++    if !window.is_null() {
++        // SAFETY: the host's own window.
++        unsafe { window::show(window, false) };
++    }
++}
+ /// The main thread's.
+ pub fn destroy_gui(s: H) {
++    s.gui_visible.store(false, SeqCst);
+     if s.gui_created.swap(false, SeqCst) {
+         s.live().call(s.gui.get().expect("the plugin's gui").destroy, ());
+     }
+@@ -1932,7 +1949,7 @@ pub fn destroy_gui(s: H) {
+         unsafe { window::free(window) };
+         s.window.set(null_mut());
+     }
+-    for f in [&s.gui_show, &s.gui_hide, &s.gui_gone, &s.gui_hints] {
++    for f in [&s.gui_show, &s.gui_hide, &s.gui_gone, &s.gui_closed_window, &s.gui_hints] {
+         f.store(false, SeqCst);
+     }
+     s.gui_size.store(0, SeqCst);
+@@ -1943,7 +1960,13 @@ fn service_gui(s: H) {
+         return;
+     }
+     if s.gui_gone.load(SeqCst) {
+-        destroy_gui(s);
++        destroy_gui(s); // the plugin's own (floating) window, destroyed
++        return;
++    }
++    if s.gui_closed_window.swap(false, SeqCst) {
++        // The person closed the host's window: hidden, the editor kept for the next show (as a hide; an editor
++        // destroyed here made late requests on windows gone), destroyed with the plugin
++        hide_gui(s);
+         return;
+     }
+     let (p, g) = (s.live(), s.gui.get().expect("the plugin's gui"));
+diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+index 8cbc4c6..af7f5f9 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
+@@ -317,8 +317,11 @@ impl Instance {
+             return Err(failed());
+         }
+         if !show {
++            // Hidden, kept (CLAP's hide frees nothing): an editor made again for each show is slow, and JUCE's,
++            // closing late, made requests on the window already gone. Destroyed when the person closes the window,
++            // or with the plugin.
+             if !h.plugin.get().is_null() {
+-                destroy_gui(h)
++                hide_gui(h)
+             }
+             return Ok(());
+         }
+@@ -328,6 +331,11 @@ impl Instance {
+         let title = CString::new(title.split('\0').next().unwrap_or_default()).unwrap_or_default();
+         show_gui(h, &title).inspect_err(|_| destroy_gui(h)).map_err(Failure::runtime)
+     }
++    /// Whether the plugin's window is shown (not hidden, not closed by the person: their close hides it at the next
++    /// service()).
++    pub fn window_open(&self) -> bool {
++        self.0.gui_visible.load(SeqCst)
++    }
+     pub fn declared_memory(&self) -> Option<oscairn_memory_t> {
+         let h = self.h();
+         (!h.plugin.get().is_null() && h.has_declared.get()).then(|| h.declared.get())
+diff --git a/third_party/oscairn/core/clap-host/rust/src/lib.rs b/third_party/oscairn/core/clap-host/rust/src/lib.rs
+index 730de98..b5e5071 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/lib.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/lib.rs
+@@ -26,6 +26,7 @@ pub use instance::{general, note_plugin_load, plugin_instances_loaded, precise,
+ pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_INVALID_ARGUMENT as INVALID_ARGUMENT};
+ /// The window events of a process with no event loop of its own, on its main thread (kick::clap::runWindowEvents).
+ pub use window::run_events as run_window_events;
++pub use window::{set_provider as set_window_provider, Provider as WindowProvider};
+ use host::*;
+ use std::cell::RefCell;
+ use std::ffi::{c_char, c_int, c_void, CStr, CString};
+diff --git a/third_party/oscairn/core/clap-host/rust/src/library.rs b/third_party/oscairn/core/clap-host/rust/src/library.rs
+index a968c10..c6f05e0 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/library.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/library.rs
+@@ -125,6 +125,7 @@ fn executable(path: &Path) -> PathBuf {
+ impl Library {
+     fn open(source: &str) -> Result<Library, String> {
+         let cpath = CString::new(source).map_err(|e| e.to_string())?;
++        crate::window::prepare(); // before the binary loads and its entry starts, where a toolkit may look at the display once
+         let handle = load(&executable(Path::new(source)))?;
+         // SAFETY: a handle load gave.
+         let entry = if handle.is_null() { std::ptr::null() } else { unsafe { symbol(handle, c"clap_entry") }.cast::<clap_plugin_entry>() };
+diff --git a/third_party/oscairn/core/clap-host/rust/src/window.rs b/third_party/oscairn/core/clap-host/rust/src/window.rs
+index 4e00218..e2742e3 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/window.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/window.rs
+@@ -3,9 +3,7 @@
+ //! Objective-C runtime's C calls; Win32 on Windows; X11 on Linux, through libxcb (window/x11.rs); none elsewhere, where
+ //! only a plugin that floats its own window shows one. All on the main thread.
+ 
+-use std::ffi::c_void;
+-#[cfg(not(target_os = "linux"))]
+-use std::ffi::{c_char, c_int};
++use std::ffi::{c_char, c_int, c_void};
+ 
+ /// The person closed the window (it has hidden itself; the host destroys the plugin's view later).
+ pub type Closing = unsafe extern "C" fn(context: *mut c_void);
+@@ -712,4 +710,95 @@ mod platform {
+     }
+ }
+ 
+-pub use platform::*;
++pub use platform::Window;
++
++/// A process's own windows in place of the platform's (set_provider, before the first plugin window): a C table, so a
++/// host written in C can give its toolkit's (clapjack's GTK windows). `api` is the CLAP window API its views are
++/// ("x11"); the functions are the platform's below, a window an opaque pointer of the provider's.
++#[repr(C)]
++#[derive(Clone, Copy)]
++pub struct Provider {
++    pub api: *const c_char,
++    pub create: unsafe extern "C" fn(*const c_char, u32, u32, bool, *mut c_void, Closing, Resized) -> *mut c_void,
++    pub view: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
++    pub title: unsafe extern "C" fn(*mut c_void, *const c_char),
++    pub size: unsafe extern "C" fn(*mut c_void, u32, u32),
++    pub resizable: unsafe extern "C" fn(*mut c_void, bool),
++    pub show: unsafe extern "C" fn(*mut c_void, bool),
++    pub free: unsafe extern "C" fn(*mut c_void),
++    pub run_events: unsafe extern "C" fn(c_int, c_int) -> bool,
++}
++// SAFETY: the provider's functions are called on the main thread only; the table itself is plain data.
++unsafe impl Send for Provider {}
++// SAFETY: as Send.
++unsafe impl Sync for Provider {}
++static PROVIDER: std::sync::OnceLock<Provider> = std::sync::OnceLock::new();
++/// The process's windows from `provider` from now on, once; false when one was set already.
++pub fn set_provider(provider: Provider) -> bool {
++    PROVIDER.set(provider).is_ok()
++}
++
++pub fn api() -> *const c_char {
++    PROVIDER.get().map_or_else(platform::api, |p| p.api)
++}
++/// Before a plugin's binary loads (any thread, once a process counts): what its editor's toolkit finds there already
++/// (X11: the window manager's atoms, a non-fatal error handler). Nothing for a provider's windows (its toolkit's own,
++/// set before) or elsewhere.
++pub fn prepare() {
++    #[cfg(target_os = "linux")]
++    if PROVIDER.get().is_none() {
++        platform::prepare()
++    }
++}
++pub fn start() {
++    if PROVIDER.get().is_none() {
++        platform::start()
++    }
++}
++/// The platform's scale; none for a provider's windows (its toolkit scales them)
++pub fn scale() -> Option<f64> {
++    if PROVIDER.get().is_some() {
++        return None;
++    }
++    platform::scale()
++}
++/// # Safety
++/// The platform's (and so the provider's) calls: the main thread, a NUL-terminated title, callbacks valid while the
++/// window is.
++pub unsafe fn create(title: *const c_char, width: u32, height: u32, resizable: bool, calls: Calls) -> *mut Window {
++    match PROVIDER.get() {
++        // SAFETY: the caller's.
++        Some(p) => unsafe { (p.create)(title, width, height, resizable, calls.context, calls.closing, calls.resized) }.cast(),
++        // SAFETY: the caller's.
++        None => unsafe { platform::create(title, width, height, resizable, calls) },
++    }
++}
++macro_rules! dispatch {
++    ($name:ident($($arg:ident: $t:ty),*) $(-> $ret:ty)?) => {
++        /// # Safety
++        /// A window create made, not yet freed; the main thread.
++        pub unsafe fn $name(w: *mut Window $(, $arg: $t)*) $(-> $ret)? {
++            match PROVIDER.get() {
++                // SAFETY: the caller's.
++                Some(p) => unsafe { (p.$name)(w.cast() $(, $arg)*) },
++                // SAFETY: the caller's.
++                None => unsafe { platform::$name(w $(, $arg)*) },
++            }
++        }
++    };
++}
++dispatch!(view() -> *mut c_void);
++dispatch!(title(title: *const c_char));
++dispatch!(size(width: u32, height: u32));
++dispatch!(resizable(resizable: bool));
++dispatch!(show(show: bool));
++dispatch!(free());
++/// For a process with no event loop of its own once a plugin window is open: the window events for up to `milliseconds`,
++/// ending early when `descriptor` can be read. False at once where no window was made.
++pub fn run_events(descriptor: c_int, milliseconds: c_int) -> bool {
++    match PROVIDER.get() {
++        // SAFETY: the provider's own, on the main thread as its caller is.
++        Some(p) => unsafe { (p.run_events)(descriptor, milliseconds) },
++        None => platform::run_events(descriptor, milliseconds),
++    }
++}
+diff --git a/third_party/oscairn/core/clap-host/rust/src/window/x11.rs b/third_party/oscairn/core/clap-host/rust/src/window/x11.rs
+index a4a3056..a208d53 100644
+--- a/third_party/oscairn/core/clap-host/rust/src/window/x11.rs
++++ b/third_party/oscairn/core/clap-host/rust/src/window/x11.rs
+@@ -360,6 +360,104 @@ pub fn api() -> *const c_char {
+         std::ptr::null()
+     }
+ }
++
++/// The atoms a window manager makes, made on the server too: an editor's toolkit may look some up only if they exist and
++/// then use them (JUCE 8 asks for all it uses so, WM_PROTOCOLS too; its XGetWindowProperty of WM_STATE gave BadAtom
++/// without a manager, ending the process). Not KDE's or GNOME's own (_KDE_NET_WM_WINDOW_TYPE_OVERRIDE, _WIN_HINTS,
++/// KWM_WIN_DECORATION): JUCE takes those as the desktop's, and sets them. JUCE
++/// caches them as the plugin starts (its entry, its init, sometimes on a thread of its own): made by prepare, before the
++/// binary loads.
++const MANAGER_ATOMS: [&str; 31] = [
++    "WM_PROTOCOLS",
++    "WM_DELETE_WINDOW",
++    "WM_TAKE_FOCUS",
++    "WM_CHANGE_STATE",
++    "WM_STATE",
++    "_NET_WM_STATE",
++    "_NET_WM_STATE_HIDDEN",
++    "_NET_WM_STATE_FOCUSED",
++    "_NET_WM_STATE_FULLSCREEN",
++    "_NET_WM_STATE_SKIP_TASKBAR",
++    "_NET_FRAME_EXTENTS",
++    "_NET_ACTIVE_WINDOW",
++    "_NET_SUPPORTED",
++    "_NET_WM_NAME",
++    "_NET_WM_PID",
++    "_NET_WM_PING",
++    "_NET_WM_ICON",
++    "_NET_WM_WINDOW_TYPE",
++    "_NET_WM_WINDOW_TYPE_NORMAL",
++    "_NET_WM_WINDOW_TYPE_COMBO",
++    "_NET_WM_STATE_MAXIMIZED_HORZ",
++    "_NET_WM_STATE_MAXIMIZED_VERT",
++    "_NET_WM_STATE_ABOVE",
++    "_NET_WM_ALLOWED_ACTIONS",
++    "_NET_WM_MOVERESIZE",
++    "_NET_WM_USER_TIME",
++    "_NET_WORKAREA",
++    "_MOTIF_WM_HINTS",
++    "_XEMBED",
++    "_XEMBED_INFO",
++    "UTF8_STRING",
++];
++/// XErrorEvent's head (Xlib.h, LP64)
++#[repr(C)]
++struct XErrorEvent {
++    kind: c_int,
++    display: *mut c_void,
++    resource: Xid64,
++    serial: u64,
++    error_code: u8,
++    request_code: u8,
++    minor_code: u8,
++}
++type Xid64 = u64;
++/// An editor's own Xlib connection's error, said, not fatal: Xlib's default handler ends the process, and an editor makes
++/// requests on windows already gone (JUCE's, closing late). Xlib has one handler for the process.
++unsafe extern "C" fn x_error(_: *mut c_void, e: *mut XErrorEvent) -> c_int {
++    // SAFETY: Xlib's event for the call.
++    if let Some(e) = unsafe { e.as_ref() } {
++        eprintln!("X error {} (request {}.{}, resource {:#x}), ignored", e.error_code, e.request_code, e.minor_code, e.resource);
++    }
++    0
++}
++/// Once a process, before a plugin's binary loads, where there is a display: the window manager's atoms on the server, and
++/// libX11's error handler set (libX11 opened for it, as editors use it), so a toolkit that saves the handler it finds
++/// and restores it gets this one back. The connection that made the atoms stays open: a server with no other client
++/// (Xvfb without -noreset) resets when its last one closes, and forgets them.
++pub fn prepare() {
++    static DONE: OnceLock<()> = OnceLock::new();
++    DONE.get_or_init(|| {
++        if !std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
++            return;
++        }
++        let Some(x) = library() else { return };
++        let mut number = 0;
++        // SAFETY: xcb_connect's own connection, kept for the process; the names' bytes and lengths; replies malloc's, freed.
++        unsafe {
++            let c = (x.connect)(std::ptr::null(), &mut number);
++            if (x.has_error)(c) == 0 {
++                for name in MANAGER_ATOMS {
++                    libc_free((x.intern_atom_reply)(c, (x.intern_atom)(c, 0, name.len() as u16, name.as_ptr().cast()), std::ptr::null_mut()).cast());
++                }
++            } else {
++                (x.disconnect)(c);
++            }
++        }
++        // SAFETY: libX11's own XSetErrorHandler, by its Xlib.h signature; the library stays open for the process.
++        unsafe {
++            let xlib = dlopen(c"libX11.so.6".as_ptr(), 2);
++            if !xlib.is_null() {
++                let set = dlsym(xlib, c"XSetErrorHandler".as_ptr());
++                if !set.is_null() {
++                    type Handler = unsafe extern "C" fn(*mut c_void, *mut XErrorEvent) -> c_int;
++                    let set: unsafe extern "C" fn(Option<Handler>) -> Option<Handler> = std::mem::transmute::<*mut c_void, _>(set);
++                    set(Some(x_error));
++                }
++            }
++        }
++    });
++}
+ pub fn start() {}
+ /// The scale the plugin draws at: X11's sizes are pixels. None where the desktop says none.
+ pub fn scale() -> Option<f64> {

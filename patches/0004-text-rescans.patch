@@ -6,10 +6,10 @@ couldn't tell its users to read the labels again. Counted now, as
 value_rescans counts VALUES, with Instance::text_rescans().
 
 diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
-index c3379f0..9be4936 100644
+index cb12ec3..572b0c6 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/host.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
-@@ -387,6 +387,7 @@ pub struct Host {
+@@ -398,6 +398,7 @@ pub struct Host {
      dirty: AtomicBool,
      pub parameter_reports: AtomicU64,
      pub value_rescans: AtomicU64, // Host::valueRescans: values read again with no output events
@@ -17,8 +17,8 @@ index c3379f0..9be4936 100644
      restart: AtomicBool,
      callback: AtomicBool,
      pub wake: AtomicBool,
-@@ -2512,6 +2513,9 @@ fn service_inner(s: H) -> R<()> {
-     service_gui(s);
+@@ -2670,6 +2671,9 @@ fn service_inner(s: H) -> R<()> {
+     service_events(s);
      let flags = s.rescan.swap(0, SeqCst);
      let restart = s.restart.swap(false, SeqCst);
 +    if flags & CLAP_PARAM_RESCAN_TEXT != 0 {
@@ -28,10 +28,10 @@ index c3379f0..9be4936 100644
          let _gate = Gate::new(&s.gate);
          deactivate(s);
 diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
-index 9521a3d..742b999 100644
+index df87ef7..8cbc4c6 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
-@@ -248,6 +248,10 @@ impl Instance {
+@@ -266,6 +266,10 @@ impl Instance {
          self.0.metadata_version.get()
      }
      /// Values read again with no output events (PluginHost::valueRevision).

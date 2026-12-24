@@ -31,6 +31,12 @@ def check(what, ok, detail: object = ""):
     failures += not ok
 
 
+class TextProperty(ctypes.Structure):
+    """Xutil.h's XTextProperty."""
+    _fields_ = [("value", ctypes.c_void_p), ("encoding", ctypes.c_ulong), ("format", ctypes.c_int),
+                ("nitems", ctypes.c_ulong)]
+
+
 class X:
     """The display, through libX11: find a top-level window by name, its children and whether it's mapped, close it."""
 
@@ -57,7 +63,7 @@ class X:
         self.x.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
                                       ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)),
                                       ctypes.POINTER(ctypes.c_uint)]
-        self.x.XFetchName.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_char_p)]
+        self.x.XGetWMName.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(TextProperty)]
         self.x.XInternAtom.restype = ctypes.c_ulong
         self.x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
         self.x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.c_void_p]
@@ -74,8 +80,10 @@ class X:
 
     def find(self, name):
         for w in self.children(self.x.XDefaultRootWindow(self.d)):
-            title = ctypes.c_char_p()
-            if self.x.XFetchName(self.d, w, ctypes.byref(title)) and title.value == name.encode():
+            # WM_NAME in any encoding (XFetchName reads only STRING's; a window may give UTF8_STRING): its bytes
+            title = TextProperty()
+            if self.x.XGetWMName(self.d, w, ctypes.byref(title)) and title.value and \
+                    ctypes.string_at(title.value, title.nitems) == name.encode():
                 return w
         return None
 

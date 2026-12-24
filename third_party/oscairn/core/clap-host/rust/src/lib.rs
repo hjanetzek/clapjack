@@ -19,11 +19,12 @@ pub mod state;
 mod window;
 
 use bindings::*;
-pub use host::{resolve_store_asset, set_task_runner, Descriptor, TaskRunner, Failure, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
+pub use host::{resolve_store_asset, resolve_store_asset_hashed, set_task_runner, Descriptor, Editor, Failure, TaskRunner, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
+pub use more::FeedValues;
 pub use instance::{general, note_plugin_load, plugin_instances_loaded, precise, preset_uri, Instance, StandInPlugin, Statistics};
 /// For Rust callers of Instance: the asset table a plugin resolves through, and the failure kind that is a bad argument.
 pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_INVALID_ARGUMENT as INVALID_ARGUMENT};
-/// A plugin worker's window events, on its main thread (kick::clap::runWindowEvents).
+/// The window events of a process with no event loop of its own, on its main thread (kick::clap::runWindowEvents).
 pub use window::run_events as run_window_events;
 pub use window::{set_provider as set_window_provider, Provider as WindowProvider};
 use host::*;
@@ -40,6 +41,24 @@ fn fail_with<T>(f: host::Failure, result: T) -> T {
     let message = CString::new(f.message).unwrap_or_default();
     FAILURE.with(|slot| *slot.borrow_mut() = (f.kind as c_int, message));
     result
+}
+/// A feed of oscairn.widget-data as the C interfaces give it (rust_clap_widget_feed): 0 none, 1 its revision alone, 2 its
+/// numbers too.
+///
+/// # Safety
+/// revision and count are writable, values holds OSCAIRN_WIDGET_DATA_MAX_LENGTH floats.
+pub unsafe fn feed_out(feed: Option<FeedValues>, revision: *mut u32, values: *mut f32, count: *mut u32) -> c_int {
+    let Some((r, v)) = feed else { return 0 };
+    // SAFETY: the caller's.
+    unsafe { *revision = r };
+    let Some(v) = v else { return 1 };
+    let n = v.len().min(oscairn_clap_sys::OSCAIRN_WIDGET_DATA_MAX_LENGTH as usize);
+    // SAFETY: the caller's; n is at most what values holds.
+    unsafe {
+        std::ptr::copy_nonoverlapping(v.as_ptr(), values, n);
+        *count = n as u32;
+    }
+    2
 }
 /// A C string argument as Rust's (NUL-free by C's own terms).
 unsafe fn arg<'a>(p: *const c_char) -> &'a str {
@@ -344,6 +363,15 @@ exports! {
                 to.parameter.unwrap()(c, &q);
             }
         });
+        // SAFETY: as above.
+        h.info.with(|d| unsafe {
+            for (id, parent, name) in &d.editor.tabs {
+                to.tab.unwrap()(c, *id, *parent, name.as_ptr());
+            }
+            for (id, on, icons) in &d.editor.params {
+                to.editor.unwrap()(c, *id, *on, icons.as_ptr(), icons.len() as u32);
+            }
+        });
     }
     // The control calls of the rest of the host (more.rs), each as clap_host_cpp.cpp's.
     fn rust_clap_save_state(h, directory: *const c_char) -> bool {
@@ -394,6 +422,13 @@ exports! {
             Err(e) => fail_with(e, -1),
         }
     }
+    fn rust_clap_widget_feed(h, name: *const c_char, known: *const u32, revision: *mut u32, values: *mut f32, count: *mut u32) -> c_int {
+        // SAFETY: the caller's NUL-terminated name, and its revision or null.
+        let (name, known) = unsafe { (arg(name), known.as_ref().copied()) };
+        let feed = more::widget_feed(&h, name, known);
+        // SAFETY: the caller's revision, count and OSCAIRN_WIDGET_DATA_MAX_LENGTH floats.
+        unsafe { feed_out(feed, revision, values, count) }
+    }
     fn rust_clap_sound_contexts(h, each: Option<unsafe extern "C" fn(*mut c_void, *const oscairn_clap_sys::oscairn_sound_context_info_t)>, context: *mut c_void) -> bool {
         // SAFETY: as above.
         for c in more::sound_contexts(&h) { unsafe { each.unwrap()(context, &c) } }
@@ -440,7 +475,7 @@ exports! {
     }
 }
 
-/// kick::clap::runWindowEvents: a plugin worker's window events, on its main thread.
+/// kick::clap::runWindowEvents: the window events of a plugin worker or the engine, on its main thread.
 #[no_mangle]
 pub extern "C" fn rust_clap_run_window_events(descriptor: c_int, milliseconds: c_int) -> bool {
     window::run_events(descriptor, milliseconds)
@@ -463,7 +498,7 @@ mod tests {
         names.sort();
         let fnv = names.iter().flat_map(|p| std::fs::read(p).unwrap()).filter(|&b| b != b'\r').fold(0xcbf29ce484222325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3));
         assert_eq!(
-            fnv, 0x44c2_2dd9_5796_21d3,
+            fnv, 0x29c2_58a5_e6bd_ae0a,
             "core/clap-ext/include/oscairn-clap changed: re-vendor oscairn-clap-sys (vendor/README.md) and update this hash"
         );
     }

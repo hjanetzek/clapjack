@@ -10,8 +10,8 @@ use crate::more;
 use crate::state::{self, Bundle};
 use clap_sys::events::clap_event_transport;
 use clap_sys::ext::note_ports::CLAP_NOTE_DIALECT_CLAP;
-use clap_sys::ext::params::{CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED};
 use oscairn_clap_sys::*;
+use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::*};
@@ -49,7 +49,8 @@ pub struct StandInPlugin {
 /// A stand-in's own: why it stands in, and the saved snapshot's files by relative path (control thread only).
 pub struct StandIn {
     reason: String,
-    files: std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>,
+    files: std::sync::Mutex<BTreeMap<String, Vec<u8>>>,
+    unread: std::sync::Mutex<String>, // why the saved snapshot is not in files; empty when it is
 }
 const STAND_IN_FILES: usize = 4096;
 const STAND_IN_BYTES: u64 = 512 << 20; // the saved state kept in memory, at most
@@ -76,10 +77,20 @@ impl Drop for Instance {
 }
 
 impl StandIn {
-    /// The saved snapshot, kept as it was, every file; a parameter snapshot's values shown as they were saved.
-    fn load(&self, h: &Host, directory: &str) -> Result<(), Failure> {
+    /// The saved snapshot, kept as it was, every file; a parameter snapshot's values shown as they were saved. One that
+    /// cannot be read whole does not fail the load (#331: the Performance opens without it), only a save, which would lose it.
+    fn load(&self, h: &Host, directory: &str) {
+        let kept = self.keep(h, directory);
+        let unread = kept.as_ref().err().map(|e| e.message.clone()).unwrap_or_default();
+        *self.files.lock().unwrap_or_else(|e| e.into_inner()) = kept.unwrap_or_default();
+        *self.unread.lock().unwrap_or_else(|e| e.into_inner()) = unread;
+    }
+    fn keep(&self, h: &Host, directory: &str) -> Result<BTreeMap<String, Vec<u8>>, Failure> {
         let root = Path::new(directory);
-        let mut files = std::collections::BTreeMap::new();
+        let mut files = BTreeMap::new();
+        if matches!(root.try_exists(), Ok(false)) {
+            return Ok(files); // a folder that is gone: nothing to keep
+        }
         let (mut bytes, mut folders) = (0u64, vec![root.to_path_buf()]);
         while let Some(folder) = folders.pop() {
             let entries = std::fs::read_dir(&folder).map_err(|e| state::fs_error("directory_iterator::directory_iterator", &e, &[&folder]))?;
@@ -118,11 +129,14 @@ impl StandIn {
                 }
             }
         }
-        *self.files.lock().unwrap_or_else(|e| e.into_inner()) = files;
-        Ok(())
+        Ok(files)
     }
     /// The files kept, written back unchanged, in a bundle published at `directory`.
     fn save(&self, directory: &str) -> Result<(), Failure> {
+        let unread = self.unread.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if !unread.is_empty() {
+            return Err(Failure::runtime(format!("its saved state could not be read, so a save would lose it: {unread}")));
+        }
         let bundle = Bundle::new(directory)?;
         for (path, data) in self.files.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             let to = bundle.temporary.join(path);
@@ -169,7 +183,7 @@ impl Instance {
         h.note_inputs.set((0..p.note_inputs).map(port).collect());
         h.note_outputs.set((0..p.note_outputs).map(port).collect());
         h.sleeping.store(true, SeqCst);
-        Instance(h, Some(Box::new(StandIn { reason: p.reason, files: Default::default() })))
+        Instance(h, Some(Box::new(StandIn { reason: p.reason, files: Default::default(), unread: Default::default() })))
     }
     /// Why it plays nothing (PluginHost::failure): a stand-in's reason; empty for a plugin that loaded.
     pub fn failure(&self) -> &str {
@@ -233,6 +247,10 @@ impl Instance {
     pub fn prepares_snapshots(&self) -> bool {
         !self.0.sound_snapshots.is_null()
     }
+    /// Loaded for offline rendering (clap.render's mode).
+    pub fn offline(&self) -> bool {
+        self.0.offline.get()
+    }
     pub fn rings_out(&self) -> bool {
         self.0.ring_out_channels.get() != 0
     }
@@ -295,6 +313,10 @@ impl Instance {
     /// Where the plugin resolves sound assets, copied; None: nowhere.
     pub fn set_assets(&self, assets: Option<oscairn_clap_assets>) {
         self.0.assets.set(assets)
+    }
+    /// An open window's work between services (host::service_window). The main thread's.
+    pub fn service_window(&self) {
+        service_window(self.h())
     }
     pub fn show_window(&self, show: bool, title: &str) -> Result<(), Failure> {
         let h = self.h();
@@ -424,6 +446,13 @@ impl Instance {
         }
         more::get_item(&self.0, picker)
     }
+    /// A feed of oscairn.widget-data (RFC 0051); `known` the revision the caller has. None: no such feed.
+    pub fn widget_feed(&self, name: &str, known: Option<u32>) -> Option<more::FeedValues> {
+        if self.1.is_some() {
+            return None;
+        }
+        more::widget_feed(&self.0, name, known)
+    }
     pub fn sound_contexts(&self) -> Vec<oscairn_sound_context_info_t> {
         more::sound_contexts(&self.0)
     }
@@ -483,79 +512,17 @@ impl Instance {
         if capacity != 0 && !self.supports_state() {
             return Err(Failure::runtime("Plugin cannot snapshot all native sounds"));
         }
-        let bundle = Bundle::new(directory)?;
-        let mut out = String::new();
-        if self.supports_state() {
-            self.save_state(&bundle.temporary.join("state").to_string_lossy())?;
-            out += "state 1\n";
-        } else {
-            let writable = self.parameters(|p| p.iter().filter(|p| p.flags & CLAP_PARAM_IS_READONLY == 0).map(|p| p.id).collect::<Vec<_>>());
-            if writable.len() > MAX_EVENTS {
-                return Err(Failure::runtime("Parameter-only snapshots support at most 2048 writable parameters"));
-            }
-            out += "parameters 1\n";
-            for id in writable {
-                let value = self.parameter_value(id);
-                if !value.is_finite() {
-                    return Err(Failure::runtime("Nonfinite plugin parameter"));
-                }
-                out += &format!("{id} {}\n", precise(value));
-            }
-        }
-        state::write(&bundle.temporary.join("snapshot"), out.as_bytes())?;
-        bundle.publish()
+        let save = self.supports_state().then_some(|d: &str| self.save_state(d));
+        state::save_snapshot(directory, &self.parameters(<[_]>::to_vec), |id| self.parameter_value(id), save)
     }
     /// PluginHost::loadSnapshot.
     pub fn load_snapshot(&self, directory: &str) -> Result<(), Failure> {
         if let Some(s) = &self.1 {
-            return s.load(&self.0, directory);
+            s.load(&self.0, directory);
+            return Ok(());
         }
-        let data = state::read(&Path::new(directory).join("snapshot"), 2 * 1024 * 1024)?;
-        let text = String::from_utf8_lossy(&data);
-        let mut words = text.split_ascii_whitespace();
-        let kind = words.next().unwrap_or_default();
-        if words.next().and_then(|v| v.parse::<u32>().ok()) != Some(1) {
-            return Err(Failure::runtime("Invalid plugin snapshot version"));
-        }
-        if kind == "state" {
-            if words.next().is_some() {
-                return Err(Failure::runtime("Trailing snapshot data"));
-            }
-            return self.load_state(&Path::new(directory).join("state").to_string_lossy());
-        }
-        if kind != "parameters" || self.sound_context_capacity() != 0 {
-            return Err(Failure::runtime("Unsupported parameter-only snapshot"));
-        }
-        let mut values: Vec<(u32, f64)> = Vec::new();
-        let invalid = || Failure::runtime("Invalid parameter snapshot");
-        while let Some(id) = words.next() {
-            let id = id.parse::<u32>().map_err(|_| invalid())?;
-            let value = words.next().and_then(|v| v.parse::<f64>().ok()).ok_or_else(invalid)?;
-            if values.len() >= MAX_EVENTS || !value.is_finite() {
-                return Err(invalid());
-            }
-            let fits = self.parameters(|all| {
-                all.iter().find(|p| p.id == id).is_some_and(|p| {
-                    p.flags & CLAP_PARAM_IS_READONLY == 0
-                        && value >= p.minimum
-                        && value <= p.maximum
-                        && (p.flags & CLAP_PARAM_IS_STEPPED == 0 || value == value.trunc())
-                })
-            });
-            if !fits || values.iter().any(|v| v.0 == id) {
-                return Err(Failure::runtime("Snapshot parameter does not match plugin"));
-            }
-            values.push((id, value));
-        }
-        if values.len() != self.parameters(|p| p.iter().filter(|p| p.flags & CLAP_PARAM_IS_READONLY == 0).count()) {
-            return Err(Failure::runtime("Incomplete parameter snapshot"));
-        }
-        for (id, value) in values {
-            if !self.set_parameter(id, value) {
-                return Err(Failure::runtime("Snapshot parameter queue full"));
-            }
-        }
-        Ok(())
+        let contexts = self.sound_context_capacity() != 0;
+        state::load_snapshot(directory, &self.parameters(<[_]>::to_vec), contexts, |d| self.load_state(d), |id, value| self.set_parameter(id, value))
     }
 
     // ---- The audio thread's, and any thread's reads ----

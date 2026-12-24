@@ -6,10 +6,10 @@ without a display (clapjack --describe for zynthian's caches) can tell
 whether it has an editor at all and where it could show it.
 
 diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
-index 8f447f5..01146da 100644
+index 395b10f..f7981df 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/host.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
-@@ -1825,6 +1825,17 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
+@@ -1924,6 +1924,17 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
      s.gui_visible.store(true, SeqCst);
      Ok(())
  }
@@ -28,10 +28,10 @@ index 8f447f5..01146da 100644
  pub fn hide_gui(s: H) {
      s.gui_visible.store(false, SeqCst);
 diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
-index 249f8eb..600f892 100644
+index af7f5f9..8266b4f 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
-@@ -219,6 +219,14 @@ impl Instance {
+@@ -233,6 +233,14 @@ impl Instance {
          let h = self.h();
          h.sounds.get().map_or(0, |x| h.live().call(x.capacity, ()))
      }

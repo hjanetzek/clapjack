@@ -22,7 +22,7 @@ without the CLAP host and stay as they are. A CLAP plugin gets:
   the plugin's voice ends back as `#NOTE> end` lines;
 - its latency reported to JACK; parameter rescans reported by kind (`#PAR> changed all|info|text`);
 - CLAP's thread-pool (`--threads N`) for a plugin that renders its voices as tasks;
-- its own window (`ui show|hide|toggle`, `--gui x11|gtk`): X11 through libX11, or GTK 3.
+- its own window (`ui show|hide|toggle`, `--gui x11|gtk`): X11 (Oscairn's, through libxcb), or GTK 3.
 
 [CLAPJACK.md](CLAPJACK.md) says how each works, where the protocol differs from LV2's, and what is tested (Python
 end-to-end tests in a test VM, `test/run_vm_tests.sh`; cargo tests in `rust/`). jalv itself gained `--x11-ui` (an LV2

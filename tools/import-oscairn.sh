@@ -28,6 +28,7 @@ core/plugin-host/src/clap_host.h
 core/plugin-host/include/kick_clap/Host.h
 core/clap-ext/include/oscairn-clap
 core/clap-host/third_party/clap/include/clap/version.h
+core/test-support/recorded.rs
 LICENSE
 "
 

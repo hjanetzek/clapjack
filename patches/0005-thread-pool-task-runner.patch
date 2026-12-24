@@ -9,7 +9,7 @@ to it. Refused off the plugin's audio thread and from inside a task. The
 runner itself is the process's (clapjack's rust/src/pool.rs).
 
 diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
-index 9be4936..84d1f5b 100644
+index 572b0c6..e3f7c74 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/host.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
 @@ -28,6 +28,7 @@ use clap_sys::ext::render::*;
@@ -20,7 +20,7 @@ index 9be4936..84d1f5b 100644
  use clap_sys::ext::timer_support::*;
  use clap_sys::fixedpoint::{CLAP_BEATTIME_FACTOR, CLAP_SECTIME_FACTOR};
  use clap_sys::host::clap_host;
-@@ -430,6 +431,7 @@ pub struct Host {
+@@ -448,6 +449,7 @@ pub struct Host {
      items: Owned<Vec<oscairn_item_t>>, // oscairn.assets draft 5's snapshot, this instance's own (RFC 0052)
      window: Owned<*mut crate::window::Window>,
      plugin_latency: Ext<clap_plugin_latency>,
@@ -28,7 +28,7 @@ index 9be4936..84d1f5b 100644
      timer_support: Ext<clap_plugin_timer_support>,
      fd_support: Ext<clap_plugin_posix_fd_support>,
      memory: Ext<oscairn_plugin_memory_t>,
-@@ -1394,11 +1396,56 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
+@@ -1433,11 +1435,56 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
          p(&ACCELERATORS)
      } else if cfg!(unix) && id == CLAP_EXT_POSIX_FD_SUPPORT {
          p(&DESCRIPTORS)
@@ -85,16 +85,16 @@ index 9be4936..84d1f5b 100644
  impl Host {
      /// The plugin, where there is one.
      pub fn instance(&self) -> Option<Plugin> {
-@@ -1463,6 +1510,7 @@ pub fn close(s: H) {
-     s.asset_dependencies.set(null());
-     s.item_choice.set(null());
+@@ -1506,6 +1553,7 @@ pub fn close(s: H) {
+     s.feeds_changed.store(0, Relaxed);
+     s.feeds.with(Vec::clear);
      s.plugin_latency.set(null());
 +    s.plugin_thread_pool.set(null());
      s.timer_support.set(null());
      s.fd_support.set(null());
      s.memory.set(null());
-@@ -1650,6 +1698,7 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
-         }
+@@ -1707,6 +1755,7 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
+         s.feeds.set(feeds);
      }
      s.plugin_latency.set(ext(&s, CLAP_EXT_LATENCY));
 +    s.plugin_thread_pool.set(ext(&s, CLAP_EXT_THREAD_POOL));
@@ -102,15 +102,15 @@ index 9be4936..84d1f5b 100644
      s.fd_support.set(ext(&s, CLAP_EXT_POSIX_FD_SUPPORT));
      s.memory.set(ext(&s, ids::OSCAIRN_EXT_MEMORY));
 diff --git a/third_party/oscairn/core/clap-host/rust/src/lib.rs b/third_party/oscairn/core/clap-host/rust/src/lib.rs
-index 02ab1d3..ddd9de2 100644
+index e560dae..730de98 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/lib.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/lib.rs
 @@ -19,7 +19,7 @@ pub mod state;
  mod window;
  
  use bindings::*;
--pub use host::{resolve_store_asset, Descriptor, Failure, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
-+pub use host::{resolve_store_asset, set_task_runner, Descriptor, TaskRunner, Failure, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
+-pub use host::{resolve_store_asset, resolve_store_asset_hashed, Descriptor, Editor, Failure, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
++pub use host::{resolve_store_asset, resolve_store_asset_hashed, set_task_runner, Descriptor, Editor, Failure, TaskRunner, Host, Parameter, Port, TransportWatch, MAX_AUDIO_CHANNELS};
+ pub use more::FeedValues;
  pub use instance::{general, note_plugin_load, plugin_instances_loaded, precise, preset_uri, Instance, StandInPlugin, Statistics};
  /// For Rust callers of Instance: the asset table a plugin resolves through, and the failure kind that is a bad argument.
- pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_INVALID_ARGUMENT as INVALID_ARGUMENT};

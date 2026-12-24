@@ -24,12 +24,21 @@ namespace kick::clap {
 // (kind 1, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN) or in a file (kind 0, location its path).
 struct Preset { std::string name; uint32_t kind = 0; std::string location, loadKey; };
 
+// What a plugin declares of its editor beside its parameters' hints (oscairn.ui draft 6).
+struct Editor {
+    struct Tab { uint32_t id = 0, parent = 0; std::string name; }; // parent 0: a page
+    struct Param { clap_id id = CLAP_INVALID_ID; uint32_t tab = 0; std::vector<uint8_t> icons; }; // enum oscairn_icon per value
+    std::vector<Tab> tabs;     // in the plugin's order, as it gives them
+    std::vector<Param> params; // those on a page or tab (0: none), or with icons
+};
+
 struct Descriptor {
     std::string path, id, name, vendor, version, description;
     std::vector<std::string> features;
     bool presetDiscovery = false; // its library offers CLAP preset discovery
     std::vector<Preset> presets;  // what a scan indexed (RFC 0005)
     std::vector<std::pair<uint32_t, std::string>> lanes; // its oscairn.param-target lanes: number and name, once loaded
+    Editor editor; // its declared pages, tabs and value icons, once loaded; read again with parameters()
 };
 
 struct Parameter {
@@ -247,9 +256,10 @@ struct Host {
     static void setHardware(HardwareAccess*) noexcept;
 };
 
-// For a process with no event loop of its own (a plugin worker) once a plugin window is open:
-// runs the platform's window events on the main thread for up to `milliseconds`, returning
-// early when `descriptor` becomes readable. False, at once, where there are none to run here.
+// For a process with no event loop of its own (a plugin worker, the engine) once a plugin window is
+// open: runs the platform's window events on the main thread for up to `milliseconds`, returning
+// early when `descriptor` (-1: none) becomes readable; 0 runs those waiting. False, at once, where
+// there are none to run here.
 bool runWindowEvents(int descriptor, int milliseconds);
 
 } // namespace kick::clap

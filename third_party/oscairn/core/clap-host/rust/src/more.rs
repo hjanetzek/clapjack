@@ -285,6 +285,79 @@ pub fn get_item(s: &Host, picker: &str) -> Result<Option<(String, String)>, Fail
     Ok(Some((id_s, sha_s)))
 }
 
+/// A feed of the plugin's (oscairn.widget-data, RFC 0051), with its numbers as last read.
+pub struct Feed {
+    pub id: u32,
+    name: String,
+    length: u32,
+    follows_state: bool,
+    read: Option<Instant>,
+    values: Vec<f32>,
+    revision: u32,
+}
+/// A feed's revision, and its numbers unless the caller has that revision already.
+pub type FeedValues = (u32, Option<Vec<f32>>);
+/// A feed is read at most 30 times a second (RFC 0051), however often it is asked for.
+const FEED_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);
+
+/// The plugin's feeds, asked once as it initializes; what widget-data.h says is left out is.
+pub fn feeds(p: Plugin, x: &oscairn_plugin_widget_data_t) -> Vec<Feed> {
+    let mut all: Vec<Feed> = Vec::new();
+    let mut total = 0;
+    for i in 0..p.call(x.feed_count, ()).min(OSCAIRN_WIDGET_DATA_MAX_FEEDS) {
+        let mut info = oscairn_feed_info_t::default();
+        if !p.call(x.feed, (i, &mut info)) {
+            continue;
+        }
+        let name = field_c(&info.name).to_string_lossy().into_owned();
+        let taken = all.iter().any(|f| f.id == info.id || f.name == name);
+        if name.is_empty() || taken || !(1..=OSCAIRN_WIDGET_DATA_MAX_LENGTH).contains(&info.max_length) || total + info.max_length > OSCAIRN_WIDGET_DATA_MAX_TOTAL {
+            continue;
+        }
+        total += info.max_length;
+        let follows_state = info.follows == oscairn_feed_follows::OSCAIRN_FEED_FOLLOWS_STATE;
+        all.push(Feed { id: info.id, name, length: info.max_length, follows_state, read: None, values: Vec::new(), revision: 0 });
+    }
+    all
+}
+/// A number for these values: the same values always have the same one, in any process, so a restarted worker needs no count.
+/// shortcut: 32 bits, so one change in four billion is taken for none until the next; a longer one if that is ever seen.
+fn revision(values: &[f32]) -> u32 {
+    let h = values.iter().flat_map(|v| v.to_bits().to_le_bytes()).fold(0xcbf29ce484222325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3));
+    (h ^ (h >> 32)) as u32
+}
+/// The feed `name` now (main thread): read from the plugin when it may have changed and FEED_INTERVAL has passed, else as last
+/// read. None: no such feed.
+pub fn widget_feed(s: &Host, name: &str, known: Option<u32>) -> Option<FeedValues> {
+    if !main(s) || s.plugin.get().is_null() {
+        return None;
+    }
+    let read = s.widget_data.get()?.feed_read;
+    let (k, id, length, due) = s.feeds.with(|feeds| {
+        let k = feeds.iter().position(|f| f.name == name)?;
+        let f = &feeds[k];
+        let changed = !f.follows_state || s.feeds_changed.load(Relaxed) & (1 << k) != 0;
+        Some((k, f.id, f.length, f.read.is_none_or(|at| changed && at.elapsed() >= FEED_INTERVAL)))
+    })?;
+    if due {
+        s.feeds_changed.fetch_and(!(1 << k), AcqRel); // before the read: a change during it is read the next time
+        let mut values = vec![0f32; length as usize];
+        let n = s.live().call(read, (id, values.as_mut_ptr(), length));
+        values.truncate(n as usize);
+        values.iter_mut().filter(|v| !v.is_finite()).for_each(|v| *v = 0.);
+        s.feeds.with(|feeds| {
+            let f = &mut feeds[k];
+            f.revision = revision(&values);
+            f.values = values;
+            f.read = Some(Instant::now());
+        });
+    }
+    s.feeds.with(|feeds| {
+        let f = &feeds[k];
+        Some((f.revision, (known != Some(f.revision)).then(|| f.values.clone())))
+    })
+}
+
 /// Host::loadPreset.
 pub fn load_preset(s: H, kind: u32, location: &CStr, key: &CStr) -> bool {
     if !main(&s) || s.plugin.get().is_null() {

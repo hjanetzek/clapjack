@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! StateFiles.h (core/plugin-host/src): a state bundle made in a private folder beside its destination and renamed
 //! into place whole, and size-limited reads; failures worded as the C++ throws them.
-use crate::host::Failure;
+use crate::host::{Failure, Parameter, MAX_EVENTS};
+use crate::instance::precise;
+use clap_sys::ext::params::{CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED};
 use std::ffi::{c_char, c_int};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -14,7 +16,7 @@ extern "C" {
 
 /// A new folder in `parent` named `.oscairn-state-` and six characters, made private (mkdtemp).
 #[cfg(unix)]
-fn temporary_folder(parent: &Path) -> Option<PathBuf> {
+pub fn temporary_folder(parent: &Path) -> Option<PathBuf> {
     let template = std::ffi::CString::new(parent.join(".oscairn-state-XXXXXX").into_os_string().into_encoded_bytes()).unwrap_or_default();
     let raw = template.into_raw();
     // SAFETY: a NUL-terminated template mkdtemp fills in place; taken back at once.
@@ -44,8 +46,9 @@ fn temporary_folder(parent: &Path) -> Option<PathBuf> {
 /// std::filesystem's filesystem_error text for a call on paths (libc++'s on macOS, libstdc++'s elsewhere).
 pub fn fs_error(call: &str, e: &std::io::Error, paths: &[&Path]) -> Failure {
     let what = match e.raw_os_error() {
+        // Windows' own numbers are not errno's: a missing folder is its 3. ENOENT is 2 everywhere.
         // SAFETY: strerror's string, copied at once.
-        Some(n) => unsafe { std::ffi::CStr::from_ptr(strerror(n)) }.to_string_lossy().into_owned(),
+        Some(n) => unsafe { std::ffi::CStr::from_ptr(strerror(if e.kind() == std::io::ErrorKind::NotFound { 2 } else { n })) }.to_string_lossy().into_owned(),
         None => e.to_string(),
     };
     let message = if cfg!(target_os = "macos") {
@@ -172,6 +175,146 @@ pub fn read(path: &Path, limit: u64) -> Result<Vec<u8>, Failure> {
     Ok(data)
 }
 
+/// PluginHost::saveSnapshot: the whole state where the plugin saves one (`save_state`), else its writable parameters as
+/// text, in a bundle published at `directory`.
+pub fn save_snapshot(
+    directory: &str,
+    parameters: &[Parameter],
+    value_of: impl Fn(u32) -> f64,
+    save_state: Option<impl FnOnce(&str) -> Result<(), Failure>>,
+) -> Result<(), Failure> {
+    let bundle = Bundle::new(directory)?;
+    let mut out = String::new();
+    if let Some(save) = save_state {
+        save(&bundle.temporary.join("state").to_string_lossy())?;
+        out += "state 1\n";
+    } else {
+        let writable: Vec<u32> = parameters.iter().filter(|p| p.flags & CLAP_PARAM_IS_READONLY == 0).map(|p| p.id).collect();
+        if writable.len() > MAX_EVENTS {
+            return Err(Failure::runtime("Parameter-only snapshots support at most 2048 writable parameters"));
+        }
+        out += "parameters 1\n";
+        for id in writable {
+            let value = value_of(id);
+            if !value.is_finite() {
+                return Err(Failure::runtime("Nonfinite plugin parameter"));
+            }
+            out += &format!("{id} {}\n", precise(value));
+        }
+    }
+    write(&bundle.temporary.join("snapshot"), out.as_bytes())?;
+    bundle.publish()
+}
+/// PluginHost::loadSnapshot; a plugin with sound `contexts` takes no parameter-only snapshot.
+pub fn load_snapshot(
+    directory: &str,
+    parameters: &[Parameter],
+    contexts: bool,
+    load_state: impl FnOnce(&str) -> Result<(), Failure>,
+    set_parameter: impl Fn(u32, f64) -> bool,
+) -> Result<(), Failure> {
+    let data = read(&Path::new(directory).join("snapshot"), 2 * 1024 * 1024)?;
+    let text = String::from_utf8_lossy(&data);
+    let mut words = text.split_ascii_whitespace();
+    let kind = words.next().unwrap_or_default();
+    if words.next().and_then(|v| v.parse::<u32>().ok()) != Some(1) {
+        return Err(Failure::runtime("Invalid plugin snapshot version"));
+    }
+    if kind == "state" {
+        if words.next().is_some() {
+            return Err(Failure::runtime("Trailing snapshot data"));
+        }
+        return load_state(&Path::new(directory).join("state").to_string_lossy());
+    }
+    if kind != "parameters" || contexts {
+        return Err(Failure::runtime("Unsupported parameter-only snapshot"));
+    }
+    let mut values: Vec<(u32, f64)> = Vec::new();
+    let invalid = || Failure::runtime("Invalid parameter snapshot");
+    while let Some(id) = words.next() {
+        let id = id.parse::<u32>().map_err(|_| invalid())?;
+        let value = words.next().and_then(|v| v.parse::<f64>().ok()).ok_or_else(invalid)?;
+        if values.len() >= MAX_EVENTS || !value.is_finite() {
+            return Err(invalid());
+        }
+        let fits = parameters.iter().find(|p| p.id == id).is_some_and(|p| {
+            p.flags & CLAP_PARAM_IS_READONLY == 0
+                && value >= p.minimum
+                && value <= p.maximum
+                && (p.flags & CLAP_PARAM_IS_STEPPED == 0 || value == value.trunc())
+        });
+        if !fits || values.iter().any(|v| v.0 == id) {
+            return Err(Failure::runtime("Snapshot parameter does not match plugin"));
+        }
+        values.push((id, value));
+    }
+    if values.len() != parameters.iter().filter(|p| p.flags & CLAP_PARAM_IS_READONLY == 0).count() {
+        return Err(Failure::runtime("Incomplete parameter snapshot"));
+    }
+    for (id, value) in values {
+        if !set_parameter(id, value) {
+            return Err(Failure::runtime("Snapshot parameter queue full"));
+        }
+    }
+    Ok(())
+}
+/// The state files of the folder `from` copied into the folder `to`: what a snapshot, a saved sound or a state holds
+/// (instance.rs, more.rs), nothing else in it. A plugin's user may own `from` and change it meanwhile: each part is opened
+/// from its folder's descriptor, links never followed, and is a plain file, at most a state's size; with an `owner`, that
+/// user's own (a hard link to root's is not). One that is gone, or holds neither a state nor a snapshot, is a missing file
+/// in `read`'s words.
+#[cfg(target_os = "linux")]
+pub fn copy_bundle(from: &Path, to: &Path, owner: Option<u32>) -> Result<(), Failure> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    const O_NONBLOCK: c_int = 0o4000; // a FIFO opens at once, then is refused
+    #[cfg(target_arch = "aarch64")]
+    const O_NOFOLLOW: c_int = 0o100000;
+    #[cfg(not(target_arch = "aarch64"))]
+    const O_NOFOLLOW: c_int = 0o400000;
+    let refused = || Failure::runtime(format!("Cannot read state directory: {}", from.display()));
+    let missing = || fs_error("file_size", &std::io::Error::from_raw_os_error(2), &[&from.join("snapshot")]); // ENOENT
+    let open = |path: &Path| match std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_NONBLOCK).open(path) {
+        Ok(f) => Ok(Some(f)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(refused()),
+    };
+    let copy = |folder: &std::fs::File, to: &Path, names: &[&str]| -> Result<usize, Failure> {
+        if !folder.metadata().is_ok_and(|m| m.is_dir()) {
+            return Err(refused());
+        }
+        let mut found = 0;
+        for name in names {
+            let Some(file) = open(Path::new(&format!("/proc/self/fd/{}/{name}", folder.as_raw_fd())))? else { continue };
+            let about = file.metadata().map_err(|_| refused())?;
+            if !about.is_file() || owner.is_some_and(|o| about.uid() != o) {
+                return Err(refused());
+            }
+            let mut out =
+                std::fs::File::create(to.join(name)).map_err(|_| Failure::runtime(format!("Cannot write state file: {}", to.join(name).display())))?;
+            let most = crate::more::MAX_STATE_BYTES;
+            let copied = std::io::copy(&mut std::io::Read::take(file, most + 1), &mut out)
+                .map_err(|_| Failure::runtime(format!("Cannot write state file: {}", to.join(name).display())))?;
+            if copied > most {
+                return Err(Failure::runtime("State file exceeds size limit"));
+            }
+            found += 1;
+        }
+        Ok(found)
+    };
+    let folder = open(from)?.ok_or_else(missing)?;
+    if copy(&folder, to, &["state.clap", "snapshot"])? == 0 {
+        return Err(missing());
+    }
+    copy(&folder, to, &["plugin.id"])?;
+    if let Some(state) = open(Path::new(&format!("/proc/self/fd/{}/state", folder.as_raw_fd())))? {
+        let to = to.join("state");
+        std::fs::create_dir(&to).map_err(|e| fs_error("create_directory", &e, &[&to]))?;
+        copy(&state, &to, &["plugin.id", "state.clap"])?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     // MSVC's words, as the Windows CI's C++ Session answered performance.load (run 49485467094).
@@ -183,6 +326,57 @@ mod tests {
             super::msvc_message("file_size", system, &[r"D:\t\performance.json".into()]),
             r#"file_size: The system cannot find the file specified.: "D:\t\performance.json""#
         );
+    }
+
+    /// Whether a file or its whole folder is gone, it is a missing file: the control layer goes by these words.
+    #[test]
+    fn a_missing_folder_is_a_missing_file() {
+        let gone = std::env::temp_dir().join(format!("oscairn-state-gone-{}", std::process::id()));
+        for path in [gone.clone(), gone.join("snapshot")] {
+            assert!(super::read(&path, 5).is_err_and(|e| e.message.contains("No such file")), "{}", path.display());
+        }
+    }
+
+    /// Only a bundle's own plain files cross: a link, a FIFO and, from a plugin user's folder, a hard link of root's do not.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn copied_bundle_takes_only_its_files() {
+        use std::os::unix::fs::{symlink, MetadataExt};
+        let top = std::env::temp_dir().join(format!("oscairn-copy-{}", std::process::id()));
+        let from = top.join("from");
+        let made = std::cell::Cell::new(0);
+        let copy_of = |owner: Option<u32>| {
+            let to = top.join(format!("to-{}", made.replace(made.get() + 1)));
+            std::fs::create_dir(&to).unwrap();
+            super::copy_bundle(&from, &to, owner).map(|()| to).map_err(|e| e.message)
+        };
+        let copy = || copy_of(None);
+        std::fs::create_dir_all(from.join("state")).unwrap();
+        std::fs::write(top.join("secret"), "secret").unwrap();
+        assert!(copy().is_err_and(|e| e.contains("filesystem error") && e.contains("No such file")), "nothing saved: a missing file");
+        for (name, text) in [("snapshot", "state 1\n"), ("state/plugin.id", "a.b"), ("state/state.clap", "bytes"), ("other", "left")] {
+            std::fs::write(from.join(name), text).unwrap();
+        }
+        let to = copy().unwrap();
+        assert_eq!(std::fs::read(to.join("state/state.clap")).unwrap(), b"bytes");
+        assert_eq!(std::fs::read(to.join("snapshot")).unwrap(), b"state 1\n");
+        assert!(!to.join("other").exists());
+        let bytes = from.join("state/state.clap");
+        std::fs::remove_file(&bytes).unwrap();
+        symlink(top.join("secret"), &bytes).unwrap();
+        assert!(copy().is_err(), "a symbolic link");
+        std::fs::remove_file(&bytes).unwrap();
+        assert!(std::process::Command::new("mkfifo").arg(&bytes).status().unwrap().success());
+        assert!(copy().is_err(), "a FIFO");
+        std::fs::remove_dir_all(from.join("state")).unwrap();
+        symlink(&top, from.join("state")).unwrap();
+        assert!(copy().is_err(), "a linked folder");
+        std::fs::remove_file(from.join("state")).unwrap();
+        std::fs::remove_file(from.join("snapshot")).unwrap();
+        std::fs::hard_link(top.join("secret"), from.join("state.clap")).unwrap();
+        let own = top.metadata().unwrap().uid();
+        assert!(copy_of(Some(own)).is_ok() && copy_of(Some(own + 1)).is_err(), "another user's file, linked");
+        std::fs::remove_dir_all(&top).unwrap();
     }
 
     #[test]

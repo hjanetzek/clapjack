@@ -18,10 +18,23 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-/// The oracle's path, from ctest; a plain `cargo test` without it (the workspace-wide engine-core-cargo
-/// run) returns early rather than fails, so only the plugin-host-discovery-rust ctest exercises the diff.
-fn oracle() -> Option<PathBuf> {
-    std::env::var_os("OSCAIRN_DISCOVERY_ORACLE").map(PathBuf::from)
+#[path = "../../../test-support/recorded.rs"]
+mod recorded;
+/// What the C++ answered, for this system's own default folders; it is asked only with OSCAIRN_ORACLE set.
+static CPP: recorded::Recorded = recorded::Recorded::new(if cfg!(target_os = "macos") {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/recorded/discovery-macos.txt")
+} else {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/recorded/discovery-linux.txt")
+});
+
+/// What the C++ answers for `case`, which this process's environment holds.
+fn cpp(case: &Case) -> String {
+    CPP.text(format!("{case:?}"), || {
+        let oracle = std::env::var_os("OSCAIRN_DISCOVERY_ORACLE").expect("OSCAIRN_DISCOVERY_ORACLE, which ctest sets");
+        let output = Command::new(oracle).output().expect("runs the oracle");
+        assert!(output.status.success(), "the oracle fails for {case:?}:\n{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).expect("the oracle's output is UTF-8")
+    })
 }
 
 /// The search paths as the oracle prints them: a count line, then each path as its byte length and the
@@ -58,7 +71,6 @@ fn apply(case: &Case) {
 
 #[test]
 fn plugin_search_paths_match_the_cpp() {
-    let Some(oracle) = oracle() else { return };
     let mut cases = Vec::new();
     let homes: [Option<&[u8]>; 9] =
         [None, Some(b""), Some(b"/"), Some(b"/home/u"), Some(b"/home/u/"), Some(b"a:b"), Some(b".."), Some(b"/home/\xc3\xbcml\xaf\x74"), Some(&[b'/'; 300])];
@@ -91,18 +103,15 @@ fn plugin_search_paths_match_the_cpp() {
 
     for (index, case) in cases.iter().enumerate() {
         apply(case);
-        let output = Command::new(&oracle).output().expect("runs the oracle");
-        assert!(output.status.success(), "the oracle fails for case {index}:\n{}", String::from_utf8_lossy(&output.stderr));
-        let expected = String::from_utf8(output.stdout).expect("the oracle's output is UTF-8");
+        let expected = cpp(case);
         let actual = render(&plugin_search_paths());
         assert!(expected == actual, "case {index} ({case:?}):\n--- C++\n{expected}\n--- Rust\n{actual}");
     }
 
     // A value just past the environment's own bytes: a non-UTF-8 HOME and LV2_PATH (0xff) both sides.
-    apply(&Case { home: Some(b"/home/\xff".to_vec()), lv2_path: Some(b"/a\xff:/b".to_vec()), clap_path: None });
-    let output = Command::new(&oracle).output().expect("runs the oracle");
-    assert!(output.status.success());
-    let expected = String::from_utf8(output.stdout).expect("the oracle's output is UTF-8");
+    let case = Case { home: Some(b"/home/\xff".to_vec()), lv2_path: Some(b"/a\xff:/b".to_vec()), clap_path: None };
+    apply(&case);
+    let expected = cpp(&case);
     let actual = render(&plugin_search_paths());
     assert!(expected == actual, "non-UTF-8:\n--- C++\n{expected}\n--- Rust\n{actual}");
 

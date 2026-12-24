@@ -1466,6 +1466,98 @@ const _: () = {
         [::std::mem::offset_of!(oscairn_plugin_voice_budget, importance) - 32usize];
 };
 pub type oscairn_plugin_voice_budget_t = oscairn_plugin_voice_budget;
+pub const OSCAIRN_EXT_WIDGET_DATA: &[u8; 28] = b"oscairn.widget-data/draft-1\0";
+pub const OSCAIRN_WIDGET_DATA_MAX_FEEDS: u32 = 16;
+pub const OSCAIRN_WIDGET_DATA_MAX_LENGTH: u32 = 4096;
+pub const OSCAIRN_WIDGET_DATA_MAX_TOTAL: u32 = 16384;
+pub mod oscairn_feed_follows {
+    #[allow(unused_imports)]
+    use super::*;
+    pub type Type = ::std::os::raw::c_uint;
+    pub const OSCAIRN_FEED_FOLLOWS_PARAMETERS: Type = 0;
+    pub const OSCAIRN_FEED_FOLLOWS_STATE: Type = 1;
+}
+#[repr(C)]
+pub struct oscairn_feed_info {
+    pub id: clap_id,
+    pub name: [::std::os::raw::c_char; 64usize],
+    pub max_length: u32,
+    pub follows: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of oscairn_feed_info"][::std::mem::size_of::<oscairn_feed_info>() - 76usize];
+    ["Alignment of oscairn_feed_info"][::std::mem::align_of::<oscairn_feed_info>() - 4usize];
+    ["Offset of field: oscairn_feed_info::id"]
+        [::std::mem::offset_of!(oscairn_feed_info, id) - 0usize];
+    ["Offset of field: oscairn_feed_info::name"]
+        [::std::mem::offset_of!(oscairn_feed_info, name) - 4usize];
+    ["Offset of field: oscairn_feed_info::max_length"]
+        [::std::mem::offset_of!(oscairn_feed_info, max_length) - 68usize];
+    ["Offset of field: oscairn_feed_info::follows"]
+        [::std::mem::offset_of!(oscairn_feed_info, follows) - 72usize];
+};
+impl Default for oscairn_feed_info {
+    fn default() -> Self {
+        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type oscairn_feed_info_t = oscairn_feed_info;
+#[repr(C)]
+#[derive(Debug, Default, Copy, Clone)]
+pub struct oscairn_plugin_widget_data {
+    pub feed_count:
+        ::std::option::Option<unsafe extern "C" fn(plugin: *const clap_plugin_t) -> u32>,
+    pub feed: ::std::option::Option<
+        unsafe extern "C" fn(
+            plugin: *const clap_plugin_t,
+            index: u32,
+            info: *mut oscairn_feed_info_t,
+        ) -> bool,
+    >,
+    pub feed_read: ::std::option::Option<
+        unsafe extern "C" fn(
+            plugin: *const clap_plugin_t,
+            feed_id: clap_id,
+            out: *mut f32,
+            capacity: u32,
+        ) -> u32,
+    >,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of oscairn_plugin_widget_data"]
+        [::std::mem::size_of::<oscairn_plugin_widget_data>() - 24usize];
+    ["Alignment of oscairn_plugin_widget_data"]
+        [::std::mem::align_of::<oscairn_plugin_widget_data>() - 8usize];
+    ["Offset of field: oscairn_plugin_widget_data::feed_count"]
+        [::std::mem::offset_of!(oscairn_plugin_widget_data, feed_count) - 0usize];
+    ["Offset of field: oscairn_plugin_widget_data::feed"]
+        [::std::mem::offset_of!(oscairn_plugin_widget_data, feed) - 8usize];
+    ["Offset of field: oscairn_plugin_widget_data::feed_read"]
+        [::std::mem::offset_of!(oscairn_plugin_widget_data, feed_read) - 16usize];
+};
+pub type oscairn_plugin_widget_data_t = oscairn_plugin_widget_data;
+#[repr(C)]
+#[derive(Debug, Default, Copy, Clone)]
+pub struct oscairn_host_widget_data {
+    pub feed_changed:
+        ::std::option::Option<unsafe extern "C" fn(host: *const clap_host_t, feed_id: clap_id)>,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of oscairn_host_widget_data"]
+        [::std::mem::size_of::<oscairn_host_widget_data>() - 8usize];
+    ["Alignment of oscairn_host_widget_data"]
+        [::std::mem::align_of::<oscairn_host_widget_data>() - 8usize];
+    ["Offset of field: oscairn_host_widget_data::feed_changed"]
+        [::std::mem::offset_of!(oscairn_host_widget_data, feed_changed) - 0usize];
+};
+pub type oscairn_host_widget_data_t = oscairn_host_widget_data;
 pub mod ids {
     use core::ffi::CStr;
     pub const OSCAIRN_EXT_ASSETS: &CStr = crate::id(crate::OSCAIRN_EXT_ASSETS);
@@ -1492,4 +1584,5 @@ pub mod ids {
     pub const OSCAIRN_EXT_UI_DRAFT_3: &CStr = crate::id(crate::OSCAIRN_EXT_UI_DRAFT_3);
     pub const OSCAIRN_EXT_VOICE_BUDGET: &CStr = crate::id(crate::OSCAIRN_EXT_VOICE_BUDGET);
     pub const OSCAIRN_EXT_VOICE_BUDGET_DRAFT_2: &CStr = crate::id(crate::OSCAIRN_EXT_VOICE_BUDGET_DRAFT_2);
+    pub const OSCAIRN_EXT_WIDGET_DATA: &CStr = crate::id(crate::OSCAIRN_EXT_WIDGET_DATA);
 }

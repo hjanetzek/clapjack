@@ -39,6 +39,7 @@ use clap_sys::string_sizes::{CLAP_NAME_SIZE, CLAP_PATH_SIZE};
 use clap_sys::version::{clap_version, clap_version_is_compatible};
 use oscairn_clap_sys::ids;
 use oscairn_clap_sys::oscairn_field::*;
+use oscairn_clap_sys::oscairn_icon::*;
 use oscairn_clap_sys::oscairn_role::OSCAIRN_ROLE_OUTPUT_BUS;
 use oscairn_clap_sys::oscairn_widget::*;
 use oscairn_clap_sys::*;
@@ -90,6 +91,15 @@ pub struct Port {
     pub channels: u32,
     pub flags: u32,
 }
+/// What a plugin declares of its editor beside its parameters' hints (oscairn.ui draft 6).
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct Editor {
+    /// Its pages and tabs in its order: id, parent (0: a page), name. As it gives them: who draws them leaves out the bad ones.
+    pub tabs: Vec<(u32, u32, CString)>,
+    /// Per parameter that has either: its ID, the page or tab it is on (0: none), and the enum oscairn_icon of each of its
+    /// values from its minimum (empty: none).
+    pub params: Vec<(clap_id, u32, Vec<u8>)>,
+}
 #[derive(Default, Clone)]
 pub struct Descriptor {
     pub path: CString,
@@ -100,6 +110,7 @@ pub struct Descriptor {
     pub description: CString,
     pub features: Vec<CString>,
     pub lanes: Vec<(u32, CString)>,
+    pub editor: Editor,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -414,6 +425,10 @@ pub struct Host {
     gui_closed_window: AtomicBool, // the person closed the host's window (hidden, kept), where gui_gone ends the editor
     gui_hints: AtomicBool,
     gui_size: AtomicU64,
+    // oscairn.widget-data (RFC 0051): the feeds' ids as initialize kept them, and a bit for each the plugin says changed.
+    feed_ids: [AtomicU32; OSCAIRN_WIDGET_DATA_MAX_FEEDS as usize],
+    feed_count: AtomicU32,
+    pub feeds_changed: AtomicU32,
     commands: Queue<Event>, // producers: any thread; the consumer: the gate's holder
     emitted: Queue<Event>,  // the producer: the gate's holder; the consumer: the main thread
 
@@ -422,6 +437,7 @@ pub struct Host {
     ui: Ext<oscairn_plugin_ui_t>,
     ui_views: Owned<bool>,
     ui_seconds: Owned<bool>,
+    ui_tabs: Owned<bool>,
     state: Ext<clap_plugin_state>,
     exclusive_state: Owned<bool>,
     pub sounds: Ext<oscairn_plugin_sound_contexts_t>,
@@ -429,6 +445,8 @@ pub struct Host {
     asset_dependencies: Ext<oscairn_plugin_asset_dependencies_t>,
     asset_optional: Owned<bool>,
     item_choice: Ext<oscairn_plugin_item_choice_t>,
+    pub widget_data: Ext<oscairn_plugin_widget_data_t>,
+    pub feeds: Owned<Vec<crate::more::Feed>>,
     pub assets: Owned<Option<crate::bindings::oscairn_clap_assets>>,
     items: Owned<Vec<oscairn_item_t>>, // oscairn.assets draft 5's snapshot, this instance's own (RFC 0052)
     window: Owned<*mut crate::window::Window>,
@@ -675,7 +693,7 @@ impl Host {
                 request_process: Some(request_process),
                 request_callback: Some(request_callback),
             },
-            main_thread: Owned::new(None), library: Owned::new(None), assets: Owned::new(None), items: Owned::new(Vec::new()), transport: Owned::new(TransportWatch::default()),
+            main_thread: Owned::new(None), library: Owned::new(None), assets: Owned::new(None), items: Owned::new(Vec::new()), feeds: Owned::new(Vec::new()), transport: Owned::new(TransportWatch::default()),
             info: Owned::new(Descriptor::default()), message: Owned::new(String::new()), last_logged_error: Owned::new(String::new()),
             param_info: Owned::new(Vec::new()), cookies: Owned::new(Vec::new()), param_values: Owned::new(Box::new([])),
             inputs: Owned::new(Vec::new()), outputs: Owned::new(Vec::new()), note_inputs: Owned::new(Vec::new()), note_outputs: Owned::new(Vec::new()),
@@ -770,6 +788,15 @@ unsafe extern "C" fn clear_params(_: *const clap_host, _: clap_id, _: clap_param
 unsafe extern "C" fn mark_dirty(h: *const clap_host) {
     // SAFETY: as is_main.
     unsafe { me(h) }.dirty.store(true, SeqCst)
+}
+/// oscairn.widget-data's feed_changed: any thread, the audio thread's process() included, so a flag alone.
+unsafe extern "C" fn feed_changed(h: *const clap_host, id: clap_id) {
+    // SAFETY: as is_main.
+    let s = unsafe { me(h) };
+    let count = s.feed_count.load(Acquire) as usize;
+    if let Some(k) = s.feed_ids.iter().take(count).position(|f| f.load(Relaxed) == id) {
+        s.feeds_changed.fetch_or(1 << k, Release);
+    }
 }
 unsafe extern "C" fn tail_changed(_: *const clap_host) {}
 unsafe extern "C" fn supported_audio_rescan(_: *const clap_host, flags: u32) -> bool {
@@ -955,6 +982,15 @@ fn model_asset(
 /// assets::Store::resolve for the host's own callers (a Performance's assets checked before it loads): the file's path, or
 /// why it does not resolve. A reference too long for the plugin interface's fields does not resolve.
 pub fn resolve_store_asset(assets: &crate::bindings::oscairn_clap_assets, library: &str, path: &str, sha256: &str) -> Result<String, String> {
+    resolve_store_asset_hashed(assets, library, path, sha256).map(|r| r.0)
+}
+/// As resolve_store_asset, with the file's SHA-256: the one given, or for an empty one what the store filled in.
+pub fn resolve_store_asset_hashed(
+    assets: &crate::bindings::oscairn_clap_assets,
+    library: &str,
+    path: &str,
+    sha256: &str,
+) -> Result<(String, String), String> {
     // SAFETY: plain C chars; all zero is every field empty.
     let mut r: oscairn_asset_ref_t = unsafe { std::mem::zeroed() };
     let fill = |to: &mut [c_char], from: &str| {
@@ -973,7 +1009,7 @@ pub fn resolve_store_asset(assets: &crate::bindings::oscairn_clap_assets, librar
         return Err(format!("{path}: asset reference too long"));
     }
     if let Some(result) = model_asset(assets, library, path, sha256) {
-        return result;
+        return result.map(|file| (file, sha256.to_owned()));
     }
     let Some(resolve) = assets.resolve else { return Err("this host has no sound asset store".into()) };
     let (mut out, mut message) = (vec![0 as c_char; 4096], vec![0 as c_char; 1024]);
@@ -983,7 +1019,7 @@ pub fn resolve_store_asset(assets: &crate::bindings::oscairn_clap_assets, librar
         // SAFETY: NUL-terminated by the store, or still all zero.
         unsafe { std::ffi::CStr::from_ptr(b.as_ptr()) }.to_string_lossy().into_owned()
     };
-    if ok { Ok(text(&out)) } else { Err(text(&message)) }
+    if ok { Ok((text(&out), field(&r.sha256).to_string_lossy().into_owned())) } else { Err(text(&message)) }
 }
 
 // oscairn.assets: the thread and the plugin's arguments checked here, the rest the resolver's (clap_host.h's table).
@@ -1341,6 +1377,7 @@ static WINDOWS: Table<clap_host_gui> = Table(clap_host_gui {
     request_hide: Some(gui_request_hide),
     closed: Some(gui_closed),
 });
+static WIDGET_DATA: Table<oscairn_host_widget_data_t> = Table(oscairn_host_widget_data_t { feed_changed: Some(feed_changed) });
 static HARMONY: Table<oscairn_host_harmony_t> = Table(oscairn_host_harmony_t { get: Some(read_harmony) });
 static ACCELERATORS: Table<oscairn_host_hardware_t> = Table(oscairn_host_hardware_t {
     count: Some(hardware_count),
@@ -1372,6 +1409,8 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
         p(&ASSETS) // earlier drafts are draft 5's first members
     } else if id == ids::OSCAIRN_EXT_HARMONY {
         p(&HARMONY)
+    } else if id == ids::OSCAIRN_EXT_WIDGET_DATA {
+        p(&WIDGET_DATA)
     } else if id == CLAP_EXT_PRESET_LOAD || id == CLAP_EXT_PRESET_LOAD_COMPAT {
         p(&PRESET_LOAD)
     } else if id == CLAP_EXT_THREAD_CHECK {
@@ -1511,6 +1550,10 @@ pub fn close(s: H) {
     s.sounds.set(null());
     s.asset_dependencies.set(null());
     s.item_choice.set(null());
+    s.widget_data.set(null());
+    s.feed_count.store(0, Release);
+    s.feeds_changed.store(0, Relaxed);
+    s.feeds.with(Vec::clear);
     s.plugin_latency.set(null());
     s.plugin_thread_pool.set(null());
     s.timer_support.set(null());
@@ -1598,6 +1641,7 @@ pub fn describe(path: &str, d: &clap_sys::plugin::clap_plugin_descriptor) -> Des
         description: text(d.description),
         features,
         lanes: Vec::new(),
+        editor: Editor::default(),
     }
 }
 
@@ -1624,8 +1668,9 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
     }
     s.params.set(ext(&s, CLAP_EXT_PARAMS));
     s.ui.set(ext(&s, ids::OSCAIRN_EXT_UI));
+    s.ui_tabs.set(!s.ui.is_null());
     if s.ui.is_null() {
-        s.ui.set(ext(&s, ids::OSCAIRN_EXT_UI_DRAFT_5)); // its prefix: no tabs or icons (not read yet)
+        s.ui.set(ext(&s, ids::OSCAIRN_EXT_UI_DRAFT_5)); // its prefix: no tabs or icons
     }
     s.ui_seconds.set(!s.ui.is_null());
     if s.ui.is_null() {
@@ -1699,6 +1744,18 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
             return Err("Incomplete item-choice interface".into());
         }
     }
+    s.widget_data.set(ext(&s, ids::OSCAIRN_EXT_WIDGET_DATA));
+    if let Some(x) = s.widget_data.get() {
+        if x.feed_count.is_none() || x.feed.is_none() || x.feed_read.is_none() {
+            return Err("Incomplete widget-data interface".into());
+        }
+        let feeds = crate::more::feeds(p, x);
+        for (to, feed) in s.feed_ids.iter().zip(&feeds) {
+            to.store(feed.id, Relaxed);
+        }
+        s.feed_count.store(feeds.len() as u32, Release);
+        s.feeds.set(feeds);
+    }
     s.plugin_latency.set(ext(&s, CLAP_EXT_LATENCY));
     s.plugin_thread_pool.set(ext(&s, CLAP_EXT_THREAD_POOL));
     s.timer_support.set(ext(&s, CLAP_EXT_TIMER_SUPPORT));
@@ -1735,8 +1792,23 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
     Ok(())
 }
 
-/// Embedded where the host has windows of its own (macOS, Cocoa), else floating where the plugin floats one. The main
-/// thread's, a live plugin.
+/// The APIs a plugin may float its own window with here, the best first: on Linux X11, and Wayland in a Wayland session
+/// (first where it has no X server).
+fn floating_apis(x11: bool, wayland: bool) -> &'static [&'static CStr] {
+    if cfg!(target_os = "macos") {
+        &[CLAP_WINDOW_API_COCOA]
+    } else if cfg!(windows) {
+        &[CLAP_WINDOW_API_WIN32]
+    } else {
+        match (x11, wayland) {
+            (_, false) => &[CLAP_WINDOW_API_X11],
+            (true, true) => &[CLAP_WINDOW_API_X11, CLAP_WINDOW_API_WAYLAND],
+            (false, true) => &[CLAP_WINDOW_API_WAYLAND, CLAP_WINDOW_API_X11],
+        }
+    }
+}
+/// Embedded where the host has windows of its own (Cocoa on macOS, Win32 on Windows, X11 on Linux), else floating where the
+/// plugin floats one. The main thread's, a live plugin.
 fn find_gui(s: H) {
     s.gui.set(ext(&s, CLAP_EXT_GUI));
     s.gui_api.set(null());
@@ -1750,17 +1822,11 @@ fn find_gui(s: H) {
     let api = window::api();
     // SAFETY: the API name is static, NUL-terminated.
     let window: Option<&CStr> = (!api.is_null()).then(|| unsafe { CStr::from_ptr(api) });
-    let platform = if cfg!(target_os = "macos") {
-        CLAP_WINDOW_API_COCOA
-    } else if cfg!(windows) {
-        CLAP_WINDOW_API_WIN32
-    } else {
-        CLAP_WINDOW_API_X11
-    };
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     if let Some(api) = window.filter(|api| g.get_size.is_some() && g.set_parent.is_some() && p.call(g.is_api_supported, (api.as_ptr(), false))) {
         s.gui_api.set(api.as_ptr());
-    } else if p.call(g.is_api_supported, (platform.as_ptr(), true)) {
-        s.gui_api.set(platform.as_ptr());
+    } else if let Some(api) = floating_apis(set("DISPLAY"), set("WAYLAND_DISPLAY")).iter().find(|api| p.call(g.is_api_supported, (api.as_ptr(), true))) {
+        s.gui_api.set(api.as_ptr());
         s.gui_floating.set(true);
     }
 }
@@ -1784,6 +1850,21 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
             p.call(set, (width, height));
         }
     }
+    /// The scale told, and the size the plugin then has (what it was, when it does not say).
+    #[cfg(windows)]
+    unsafe extern "C" fn scaled(c: *mut c_void, scale: f64, w: *mut u32, h: *mut u32) {
+        // SAFETY: as closing, on the main thread.
+        let s = unsafe { H::new(c.cast()) };
+        let (p, g) = (s.live(), s.gui.get().expect("the plugin's gui"));
+        if let Some(set) = g.set_scale {
+            p.call(set, (scale,));
+        }
+        let (mut width, mut height) = (0, 0);
+        if p.call(g.get_size, (&mut width, &mut height)) && width != 0 && height != 0 {
+            // SAFETY: the window's own sizes, for the call.
+            unsafe { (*w, *h) = (width, height) };
+        }
+    }
     let (p, g) = (s.live(), s.gui.get().expect("the plugin's gui"));
     if !s.gui_created.load(SeqCst) {
         window::start();
@@ -1792,13 +1873,31 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
         }
         s.gui_created.store(true, SeqCst);
         if !s.gui_floating.get() {
+            // Told before it says its size, which is in physical pixels on Windows and X11 (gui.h).
+            if let Some(scale) = window::scale() {
+                if let Some(set) = g.set_scale {
+                    p.call(set, (scale,)); // false: the plugin asks the system itself
+                }
+            }
             let (mut width, mut height) = (0, 0);
             if !p.call(g.get_size, (&mut width, &mut height)) || width == 0 || height == 0 {
                 (width, height) = (640, 480);
             }
             let resizable = g.can_resize.is_some_and(|f| p.call(f, ()));
+            let calls = window::Calls {
+                context: s.ptr().cast(),
+                closing,
+                resized,
+                #[cfg(windows)]
+                scaled,
+            };
             // SAFETY: the title NUL-terminated; the window calls back with this host, which outlives it (destroy_gui frees it).
-            let window = unsafe { window::create(title.as_ptr(), width, height, resizable, s.ptr().cast(), closing, resized) };
+            let window = unsafe { window::create(title.as_ptr(), width, height, resizable, calls) };
+            if window.is_null() {
+                destroy_gui(s);
+                let why = if cfg!(target_os = "linux") { "No display to open the plugin's window on" } else { "Cannot create a window for the plugin" };
+                return Err(why.into());
+            }
             s.window.set(window);
             // SAFETY: the host's own window (each window call below says the same).
             let parent = clap_window { api: s.gui_api.get(), specific: clap_window_handle { ptr: unsafe { window::view(window) } } };
@@ -1987,6 +2086,8 @@ fn read_parameters(s: H) -> R<()> {
     }
     let mut list = s.param_info.replace(Vec::new());
     apply_hints(s, &mut list);
+    let editor = read_editor(s, &list);
+    s.info.with(|i| i.editor = editor);
     s.param_info.set(list);
     s.metadata_version.set(s.metadata_version.get() + 1);
     Ok(())
@@ -2069,6 +2170,48 @@ fn apply_hints(s: H, list: &mut [Parameter]) {
             q.algorithms.push(r);
         }
     }
+}
+/// The most entries of a plugin's tab() read: room for 16 pages of 16 tabs and the ones left out.
+const MAX_TABS: u32 = 1024;
+/// The pages, tabs and value icons a plugin declares (draft 6), asked with the hints. The main thread's.
+fn read_editor(s: H, list: &[Parameter]) -> Editor {
+    let mut editor = Editor::default();
+    // tab_count() and the members after it are read only from draft 6 (ui_tabs).
+    let Some(ui) = s.ui.get().filter(|_| s.ui_tabs.get()) else { return editor };
+    let p = s.live();
+    if let (Some(count), Some(tab)) = (ui.tab_count, ui.tab) {
+        for i in 0..p.call(count, ()).min(MAX_TABS) {
+            // SAFETY: plain old data, all zeros valid.
+            let mut t: oscairn_ui_tab_t = unsafe { std::mem::zeroed() };
+            if p.call(tab, (i, &mut t)) {
+                editor.tabs.push((t.id, t.parent, field(&t.name)));
+            }
+        }
+    }
+    for q in list {
+        let mut on = 0;
+        if let Some(param_tab) = ui.param_tab.filter(|_| !editor.tabs.is_empty()) {
+            if !p.call(param_tab, (q.id, &mut on)) {
+                on = 0;
+            }
+        }
+        let mut icons = Vec::new();
+        let last = (q.maximum - q.minimum).round() as i64;
+        if let Some(value_icon) = ui.value_icon.filter(|_| q.flags & CLAP_PARAM_IS_STEPPED != 0 && (0..128).contains(&last)) {
+            for v in 0..=last {
+                let mut icon = OSCAIRN_ICON_NONE;
+                let known = p.call(value_icon, (q.id, q.minimum.round() + v as f64, &mut icon)) && icon <= OSCAIRN_ICON_SAMPLE_AND_HOLD;
+                icons.push(if known { icon as u8 } else { 0 }); // the last icon this host knows
+            }
+            if icons.iter().all(|&i| i == 0) {
+                icons.clear();
+            }
+        }
+        if on != 0 || !icons.is_empty() {
+            editor.params.push((q.id, on, icons));
+        }
+    }
+    editor
 }
 /// A time or rate field's seconds (Host.cpp's readSeconds): from seconds() (draft 5), else from value texts. The main
 /// thread's.
@@ -2165,6 +2308,8 @@ fn read_parameter_info(s: H) -> bool {
         info.name = field(&q.name);
         info.module = field(&q.module);
         info.flags = (info.flags & !changeable) | (q.flags & changeable);
+        // A loaded model's default (Plugin::param_default), within the range as at the load.
+        info.default_value = if q.default_value.is_finite() { q.default_value.clamp(info.minimum, info.maximum) } else { info.minimum };
         info.widget = OSCAIRN_WIDGET_AUTO;
         info.priority = 0;
         info.range_high = CLAP_INVALID_ID;
@@ -2177,6 +2322,8 @@ fn read_parameter_info(s: H) -> bool {
         info.seconds.clear();
     }
     apply_hints(s, &mut next);
+    let editor = read_editor(s, &next);
+    s.info.with(|i| i.editor = editor);
     let _gate = Gate::new(&s.gate);
     s.param_info.set(next);
     s.metadata_version.set(s.metadata_version.get() + 1);
@@ -2547,11 +2694,15 @@ pub fn service(s: H) {
         fail(&s, e);
     }
 }
-fn service_inner(s: H) -> R<()> {
-    let p = s.live();
-    if s.callback.swap(false, SeqCst) {
-        p.on_main_thread();
+/// A plugin's timers and descriptors (on Linux its window's events arrive by them) and its window's requests: what an open
+/// window needs often. A plugin worker runs these by itself between the engine's requests. The main thread's.
+pub fn service_window(s: H) {
+    if main(&s) && !s.plugin.get().is_null() && s.gui_created.load(SeqCst) {
+        service_events(s);
     }
+}
+fn service_events(s: H) {
+    let p = s.live();
     let now = Instant::now();
     // Callbacks may register and unregister timers and fds, so iterate copies.
     let timers = s.timers.with(|t| t.clone());
@@ -2594,6 +2745,13 @@ fn service_inner(s: H) -> R<()> {
         }
     }
     service_gui(s);
+}
+fn service_inner(s: H) -> R<()> {
+    let p = s.live();
+    if s.callback.swap(false, SeqCst) {
+        p.on_main_thread();
+    }
+    service_events(s);
     let flags = s.rescan.swap(0, SeqCst);
     let restart = s.restart.swap(false, SeqCst);
     if flags & CLAP_PARAM_RESCAN_TEXT != 0 {
@@ -3408,6 +3566,18 @@ pub fn refusal(s: &Host, bytes: u64) -> String {
     refuse(s, bytes)
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod gui_tests {
+    use super::*;
+
+    #[test]
+    fn a_plugin_floats_its_window_where_the_session_can_show_it() {
+        assert_eq!(floating_apis(true, false), [CLAP_WINDOW_API_X11]);
+        assert_eq!(floating_apis(false, false), [CLAP_WINDOW_API_X11]);
+        assert_eq!(floating_apis(true, true), [CLAP_WINDOW_API_X11, CLAP_WINDOW_API_WAYLAND]);
+        assert_eq!(floating_apis(false, true), [CLAP_WINDOW_API_WAYLAND, CLAP_WINDOW_API_X11]);
+    }
+}
 #[cfg(test)]
 mod asset_reference_tests {
     use super::*;

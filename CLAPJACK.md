@@ -68,14 +68,16 @@ mean and longest time, the blocks it slept through, and its process errors.
 window of clapjack's titled with the client name, answered `#GUI> shown|hidden` as jalv.gtk3's (`-H`) are. CLAP editors on
 Linux embed in an X11 window (under XWayland in a Wayland session); of those here none floats its own but DPF's, none
 speaks Wayland. Two kinds of host window, both of Oscairn's host's window interface:
-- `--gui x11` (the default): Oscairn's own, through libX11 opened at the first window (no X display: no window,
-  `error: no plugin window: …`);
+- `--gui x11` (the default): Oscairn's own (its `window/x11.rs`: libxcb opened at run time, XEMBED, the desktop's
+  scale), with ours on top (`patches/0008`): the window manager's atoms made on the X server before the plugin loads
+  (JUCE 8 looks up all it uses only if they exist), a non-fatal Xlib error handler, the editor hidden and kept rather
+  than destroyed. No X display: no window, `error: no plugin window: …`;
 - `--gui gtk`: GTK 3's (a build with GTK: meson's `clap_gtk`), on GDK's X11 backend, set up at the first `ui show`:
   an instance whose window is never shown costs what `--gui x11` does (GTK set up: about 40 MB and 4 threads more).
   The window manager's atoms are made on the X server before the plugin loads, by a short Xlib connection.
 
-Measured in the test VM (Xvfb), OB-Xf: 131 MB and 4 threads without a window either way; shown 156 MB (x11) or 201 MB
-(gtk); hidden the same (the editor is kept), its CPU back near none.
+Measured in the test VM (Xvfb), OB-Xf: 29 MB and 4 threads without a window either way; shown 54 MB and 5 threads (x11)
+or 99 MB and 9 threads (gtk); hidden the same (the editor is kept), its CPU back near none.
 
 `ui hide` hides the editor and keeps it (CLAP's hide: the plugin may stop painting); the person's close of the window does
 the same and says `#GUI> hidden`; the editor goes with the plugin. While a window is shown clapjack's loop runs its

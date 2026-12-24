@@ -23,7 +23,7 @@ oscairn-clap-sys's bindings are written against.
 
 Raw bindings for Oscairn's CLAP extensions (`core/clap-ext/include/oscairn-clap`), from the oscairn-clap repository
 (`https://github.com/oscairn/oscairn-clap`, MIT, `LICENSE`), its `rust/oscairn-clap-sys` at commit
-`b4c085f8446df906f7520c35807345dee0689b27`.
+`6ab3a002d63d0dfc64aa66486cee94b37e20afb0`.
 
 - `src/lib.rs` and `src/bindings.rs` as they are there; `Cargo.toml` is its manifest without the bindgen feature (and
   its build script, which only regenerates), with clap-sys taken from beside it instead of crates.io.

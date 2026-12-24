@@ -125,6 +125,7 @@ fn executable(path: &Path) -> PathBuf {
 impl Library {
     fn open(source: &str) -> Result<Library, String> {
         let cpath = CString::new(source).map_err(|e| e.to_string())?;
+        crate::window::prepare(); // before the binary loads and its entry starts, where a toolkit may look at the display once
         let handle = load(&executable(Path::new(source)))?;
         // SAFETY: a handle load gave.
         let entry = if handle.is_null() { std::ptr::null() } else { unsafe { symbol(handle, c"clap_entry") }.cast::<clap_plugin_entry>() };
