@@ -182,6 +182,15 @@ got = ends(drain(0.5))
 check("each ended under its own id", [str(A + 1), "60", "0", "plugin"] in got and [str(B), "60", "0", "plugin"] in got,
       got)
 
+# A note on and its note off in one frame: in the ring's order (no note left hanging)
+with lock:
+    ring_notes.append((bytes([0x90, 62, 100]), C + 1, 0))
+    ring_notes.append((bytes([0x80, 62, 0]), C + 1, 0))
+time.sleep(0.6)
+check("a note on and off in one frame keep the ring's order: nothing left sounding", rms(0.2) < one * 0.05)
+got = ends(drain(0.5))
+check("... and its end comes back", [str(C + 1), "62", "0", "plugin"] in got, got)
+
 # A note starts at its record's frame of the cycle (written for the next cycle: frame f0 + nframes + 100)
 nframes = c.blocksize
 with lock:

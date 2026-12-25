@@ -42,7 +42,8 @@ bool
 jalv_clap_notes_command(JalvClapNotes* notes, const char* cmd);
 
 /// The process thread, each cycle: the ring's note records due in this cycle (frame time f0, nframes frames) inserted
-/// into events (n of them, in frame order; at most max), before events of the same frame. The count after.
+/// into events (n of them, in frame order; at most max): in the ring's order, before JACK MIDI's events of the same
+/// frame. The count after.
 uint32_t
 jalv_clap_notes_read(JalvClapNotes* notes,
                      uint32_t       f0,

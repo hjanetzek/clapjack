@@ -211,12 +211,14 @@ jalv_clap_notes_command(JalvClapNotes* const notes, const char* const cmd)
   return false;
 }
 
-/// Insert e into events (n, frame order) before those of its frame
+/// Insert e into events (n, frame order) after the ring's of its frame (the ring's order), before JACK MIDI's
 static uint32_t
 insert(ClapjackEvent* const events, const uint32_t n, const ClapjackEvent* const e)
 {
   uint32_t j = n;
-  for (; j > 0U && events[j - 1U].frame >= e->frame; --j) {
+  for (; j > 0U && (events[j - 1U].frame > e->frame ||
+                    (events[j - 1U].frame == e->frame && events[j - 1U].kind != CLAPJACK_RING_NOTE));
+       --j) {
     events[j] = events[j - 1U];
   }
   events[j] = *e;
