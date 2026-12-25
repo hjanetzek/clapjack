@@ -161,3 +161,17 @@ endforeach
 # The test plugin of the timed automation, for the end-to-end test
 subdir('tpi-probe.lv2')
 subdir('locale-probe.lv2')
+
+# clapjack: the note ring's reader (src/clap_notes.c) against zynring.h's own producer and encoders
+if build_clap
+  test(
+    'test_clap_notes',
+    executable(
+      'test_clap_notes',
+      files('test_clap_notes.c', '../src/clap_notes.c'),
+      c_args: ['-D_GNU_SOURCE', '-iquote', meson.project_source_root() / 'src'],
+      dependencies: [clapjack_host_dep, m_dep, thread_dep],
+    ),
+    suite: 'unit',
+  )
+endif

@@ -14,8 +14,12 @@ with --notes-shm, so "#NOTE> ring attached 1024" comes before the prompt. Checke
 NOTE_END comes back under the ring's id (#NOTE> end ID KEY CHAN plugin); two notes of one key are two notes, each
 ended by its own note off; a note starts at its record's frame of the cycle; JACK MIDI's note ons are skipped
 while attached (notes stats: ignored) and play again after "notes detach"; "notes attach NAME" attaches at run
-time; a ring with a bad header is refused."""
-import jack, mmap, numpy as np, os, queue, struct, subprocess, sys, threading, time
+time; a ring with a bad header is refused. Per-note data (zynring.h's "Per-note expression" and "Per-note parameter
+modulation"), with Surge XT (polyphonic, it takes both; Basic Synth takes no tuning, free-audio's ADSR test plugin
+has no voices for per-note modulation): a pitch record of +12 semitones on a held note doubles its frequency; a
+PARAM record of its per-note Osc 1 volume makes that note quieter and leaves the next note alone; records for an id
+with no note are counted."""
+import ctypes, jack, mmap, numpy as np, os, queue, struct, subprocess, sys, threading, time
 
 jalv = os.path.abspath(sys.argv[1])
 plugin = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
@@ -43,6 +47,8 @@ def make_ring(name, magic=0x474E525A):
 
 ring = make_ring(SHM)
 u32 = lambda off: struct.unpack_from("<I", ring, off)[0]  # noqa: E731
+# The write index as the producer's one 32-bit store (struct.pack_into clears its bytes first: a reader could see 0)
+write_index = ctypes.c_uint32.from_buffer(ring, W_WRITE)
 
 c = jack.Client("cjnotes", no_start_server=True)
 midi = c.midi_outports.register("midi")
@@ -63,12 +69,16 @@ def process(_frames):
         # The producer: records only while a reader is live, each at f0 + its offset (or the next cycle's)
         if u32(W_LIVE):
             w = u32(W_WRITE)
-            for data, nid, offset in ring_notes:
+            for record in ring_notes:
+                data, nid, offset = record[:3]
+                flags, key = (record[3], record[4]) if len(record) > 3 else (0, data[1])
+                chan = 0 if flags else data[0] & 0x0F
                 at = HEADER + (w % CAPACITY) * RECORD
-                struct.pack_into("<IIIBBBBBB2x8sI", ring, at, (f0 + offset) & 0xFFFFFFFF, nid, 0, 0xFF, 0xFF, 0,
-                                 len(data), data[0] & 0x0F, data[1], bytes(data).ljust(8, b"\0"), 0)
+                struct.pack_into("<IIIBBBBBB2x8sI", ring, at, (f0 + offset) & 0xFFFFFFFF, nid, 0, 0xFF, 0xFF, flags,
+                                 len(data), chan, key, bytes(data).ljust(8, b"\0"), 0)
                 w += 1
-            struct.pack_into("<I", ring, W_WRITE, w & 0xFFFFFFFF)  # x86: stores in order (the commit)
+            if ring_notes:
+                write_index.value = w & 0xFFFFFFFF  # the commit, after the records (x86: stores in order)
             ring_notes.clear()
         buf.append(rec.get_array().copy())
         blocks["n"] += 1
@@ -113,6 +123,26 @@ def play(data, nid, offset=0):
         ring_notes.append((bytes(data), nid, offset))
 
 
+UMP, PARAM = 0x10, 0x40  # ZYNRING_MIDI_UMP, ZYNRING_MIDI_PARAM
+
+
+def expr_pitch(key, semitones):
+    """zynring_ump_expr_encode(ZYNRING_EXPR_PITCH, ...): per-note pitch bend, +-48 semitones (word 0, word 1)"""
+    v = min(max(semitones / 48.0, -1.0), 1.0)
+    return struct.pack("<II", 0x4 << 28 | 0x6 << 20 | key << 8, min(int(2 ** 31 + v * 2 ** 31 + 0.5), 0xFFFFFFFF))
+
+
+def per_note(nid, flags, data, key=60):
+    """A record of a note's expression (UMP) or modulation (PARAM): its id, flags and 8 data bytes"""
+    with lock:
+        ring_notes.append((data, nid, 0, flags, key))
+
+
+def peak_hz(a):
+    spectrum = np.abs(np.fft.rfft(a * np.hanning(len(a))))
+    return float(np.argmax(spectrum[1:]) + 1) * c.samplerate / len(a)
+
+
 failures = []
 
 
@@ -128,8 +158,8 @@ def ends(lines):
 
 A, B, C = 1 << 28 | 11, 2 << 28 | 12, 3 << 28 | 13  # zynthian's ids: origin in bits 28 to 30
 start = drain(3.0)
-check("--notes-shm: #NOTE> ring attached 1024 before the prompt",
-      "#NOTE> ring attached 1024" in start and start.index("#NOTE> ring attached 1024") < len(start), start)
+check("--notes-shm: #NOTE> ring attached 1024, before the prompt",
+      "#NOTE> ring attached 1024" in start, start)
 check("the reader's cursor is live", u32(W_LIVE) != 0, u32(W_LIVE))
 for _ in range(40):
     if f"{NAME}:midi_in" in [x.name for x in c.get_ports(f"{NAME}:")]:
@@ -181,6 +211,18 @@ check("its own note off ends the second", rms(0.2) < both * 0.05)
 got = ends(drain(0.5))
 check("each ended under its own id", [str(A + 1), "60", "0", "plugin"] in got and [str(B), "60", "0", "plugin"] in got,
       got)
+
+# An expression record reaches the plugin (Basic Synth takes no tuning: counted here, heard with Surge XT below)
+play([0x90, 57, 100], A + 3)
+time.sleep(0.1)
+per_note(A + 3, UMP, expr_pitch(57, 12.0), 57)
+time.sleep(0.1)
+play([0x80, 57, 0], A + 3)
+time.sleep(0.6)
+drain()
+cmd("notes stats")
+stats = [l for l in drain(0.5) if l.startswith("#NOTE> ring stats")]
+check("notes stats counts the expression", stats and "exprs=1 " in stats[0], stats)
 
 # A note on and its note off in one frame: in the ring's order (no note left hanging)
 with lock:
@@ -234,13 +276,71 @@ check("a bad ring: #NOTE> ring error", any(l.startswith("#NOTE> ring error not a
 cmd("notes attach /cjnotes-none")
 check("no such ring: #NOTE> ring error", any(l.startswith("#NOTE> ring error") for l in drain(0.5)))
 
-cmd("quit")
-try:
-    rc = p.wait(timeout=5)
-except subprocess.TimeoutExpired:
-    p.kill()
-    rc = "hung"
-check("quit: status 0", rc == 0, rc)
+def quit_clapjack():
+    cmd("quit")
+    try:
+        rc = p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        rc = "hung"
+    check("quit: status 0", rc == 0, rc)
+
+
+quit_clapjack()
+
+# Per-note data heard: Surge XT (its voices take tuning and per-note modulation), on the same ring
+SURGE = os.environ.get("SURGE_CLAP", "/usr/lib/clap/Surge XT.clap")
+OSC1_VOLUME = 371918427  # "A Osc 1 Volume", modulatable per note
+if not os.path.exists(SURGE):
+    print(f"skip per-note data heard: no {SURGE} (surge-xt-clap)")
+else:
+    NAME = "cjnotes-surge"
+    p = subprocess.Popen([jalv, "-n", NAME, "--notes-shm", SHM, SURGE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, bufsize=1)
+    out = queue.Queue()
+    threading.Thread(target=lambda: [out.put(l.rstrip("\n")) for l in p.stdout], daemon=True).start()
+    threading.Thread(target=lambda: [None for _ in p.stderr], daemon=True).start()
+    check("Surge XT: attached", "#NOTE> ring attached 1024" in drain(15.0))
+    for _ in range(100):
+        if [x for x in c.get_ports(f"{NAME}:", is_audio=True, is_output=True)]:
+            break
+        time.sleep(0.05)
+    c.connect("cjnotes:midi", f"{NAME}:midi_in")
+    c.connect([x.name for x in c.get_ports(f"{NAME}:", is_audio=True, is_output=True)][0], "cjnotes:rec")
+    time.sleep(0.5)
+
+    play([0x90, 57, 100], B + 1)
+    time.sleep(0.5)
+    a = audio(0.5)
+    before, held = peak_hz(a), float(np.sqrt(np.mean(a ** 2)))
+    per_note(B + 1, UMP, expr_pitch(57, 12.0), 57)
+    time.sleep(0.3)
+    after = peak_hz(audio(0.5))
+    check("Surge XT: a pitch record of +12 semitones doubles the note's frequency", abs(after / before - 2.0) < 0.05,
+          f"{before:.1f} Hz, then {after:.1f} Hz")
+    per_note(B + 1, UMP, expr_pitch(57, 0.0), 57)
+    per_note(B + 1, PARAM, struct.pack("<If", OSC1_VOLUME, -0.6), 57)
+    time.sleep(0.3)
+    modulated = rms(0.4)
+    check("Surge XT: a PARAM record of the note's Osc 1 volume makes it quieter", modulated < held * 0.7,
+          f"held {held:.5f}, modulated {modulated:.5f}")
+    play([0x80, 57, 0], B + 1)
+    time.sleep(1.5)
+    play([0x90, 57, 100], B + 2)
+    time.sleep(0.5)
+    fresh = rms(0.4)
+    check("Surge XT: the next note is neither modulated nor bent", fresh > held * 0.8 and abs(peak_hz(audio(0.5)) / before - 1.0) < 0.05,
+          f"held {held:.5f}, next note {fresh:.5f}")
+    play([0x80, 57, 0], B + 2)
+    per_note(B + 99, PARAM, struct.pack("<If", OSC1_VOLUME, -0.6), 57)  # an id that never played
+    time.sleep(0.3)
+    drain()
+    cmd("notes stats")
+    stats = [l for l in drain(0.5) if l.startswith("#NOTE> ring stats")]
+    check("Surge XT: expressions and modulations counted; the one for an unknown id skipped",
+          stats and "exprs=2 " in stats[0] and "mods=2 " in stats[0] and "unknown=1" in stats[0], stats)
+    quit_clapjack()
+
 c.deactivate()
 for name in (SHM, bad):
     os.unlink(f"/dev/shm{name}")

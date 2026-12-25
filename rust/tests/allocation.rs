@@ -78,6 +78,13 @@ fn block_events() -> Vec<ClapjackEvent> {
     // Two notes of the note ring on one key, under zynthian's ids (kind 4), and their note offs
     for (f, status, id) in [(100, 0x90, 1 << 28 | 7), (101, 0x90, 2 << 28 | 8), (140, 0x80, 1 << 28 | 7), (141, 0x80, 2 << 28 | 8)] {
         e.push(ClapjackEvent { frame: f, kind: 4, id, size: 3, data: [status, 40, 100, 0], ..Default::default() });
+        if status == 0x90 {
+            // Its expressions (kind 5: tuning, pressure, brightness) and a per-note modulation (kind 6)
+            for x in 0..3u8 {
+                e.push(ClapjackEvent { frame: f, kind: 5, id, data: [x, 0, 0, 0], value: 0.5, ..Default::default() });
+            }
+            e.push(ClapjackEvent { frame: f, kind: 6, id, data: 1026u32.to_ne_bytes(), value: -0.25, ..Default::default() });
+        }
     }
     e.push(midi(150, [0xe0, 0x7f, 0x7f], 3));
     e.push(midi(160, [0xb0, 1, 64], 3));

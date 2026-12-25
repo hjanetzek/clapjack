@@ -39,6 +39,8 @@ pub const CLAPJACK_MIDI: u32 = 1;
 pub const CLAPJACK_PARAM_VALUE: u32 = 2;
 pub const CLAPJACK_PARAM_MOD: u32 = 3;
 pub const CLAPJACK_RING_NOTE: u32 = 4;
+pub const CLAPJACK_RING_EXPRESSION: u32 = 5;
+pub const CLAPJACK_RING_PARAM_MOD: u32 = 6;
 
 /// ClapjackEvent
 #[repr(C)]
@@ -109,6 +111,10 @@ pub struct ClapjackPluginImpl {
     ring_notes: std::sync::atomic::AtomicBool,
     /// Audio thread: JACK MIDI note ons and offs it skipped for the ring
     ring_ignored: std::sync::atomic::AtomicU64,
+    /// Audio thread: the ring's expression and modulation records it skipped (no such note, or parameter)
+    ring_unknown: std::sync::atomic::AtomicU64,
+    /// The parameters that take per-note modulation (CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID), sorted
+    per_note: Box<[u32]>,
     /// The main thread's: the parameters as last told (rescans report what changed from them)
     params_seen: Mutex<params::Seen>,
 }
@@ -213,6 +219,8 @@ impl ClapjackPluginImpl {
         let (note_inputs, note_outputs) = (instance.note_input_ports(), instance.note_output_ports());
         let notes = mpe::NoteIn::new(mpe::Mode::of(instance.note_dialects(0)), rate);
         let seen = params::Seen::new(&instance);
+        let mut per_note: Vec<u32> = params.iter().filter(|p| p.flags & clap_sys::ext::params::CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID != 0).map(|p| p.id).collect();
+        per_note.sort_unstable();
         ClapjackPluginImpl {
             instance,
             id,
@@ -232,6 +240,8 @@ impl ClapjackPluginImpl {
             note_ends: EndRing::new(),
             ring_notes: std::sync::atomic::AtomicBool::new(false),
             ring_ignored: std::sync::atomic::AtomicU64::new(0),
+            ring_unknown: std::sync::atomic::AtomicU64::new(0),
+            per_note: per_note.into_boxed_slice(),
         }
     }
 
@@ -593,6 +603,17 @@ pub unsafe extern "C" fn clapjack_set_ring_notes(plugin: *const ClapjackPluginIm
     })
 }
 
+/// The ring's expression and modulation records skipped so far: for an id with no note (none yet, or ended), a
+/// parameter that takes no per-note modulation, or a port that takes MIDI. Any thread.
+///
+/// # Safety
+/// A live plugin or NULL.
+#[no_mangle]
+pub unsafe extern "C" fn clapjack_ring_unknown(plugin: *const ClapjackPluginImpl) -> u64 {
+    // SAFETY: the caller's.
+    guard(0, || unsafe { plugin.as_ref() }.map_or(0, |p| p.ring_unknown.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
 /// JACK MIDI note ons and offs skipped for the note ring so far. Any thread.
 ///
 /// # Safety
@@ -774,6 +795,15 @@ pub unsafe extern "C" fn clapjack_process(
             } else if e.kind == CLAPJACK_RING_NOTE && e.size == 3 {
                 // A note of the note ring, under its own id (i32: zynthian's ids have bit 31 clear)
                 notes.ring_note(e.frame, &e.data[..3], e.id as i32, 0, &mut push);
+            } else if e.kind == CLAPJACK_RING_EXPRESSION && e.value.is_finite() {
+                notes.ring_expression(e.frame, e.id as i32, usize::from(e.data[0]), e.value, 0, &mut push);
+            } else if e.kind == CLAPJACK_RING_PARAM_MOD && e.value.is_finite() {
+                let param = u32::from_ne_bytes(e.data);
+                if p.per_note.binary_search(&param).is_ok() {
+                    notes.ring_param_mod(e.frame, e.id as i32, param, e.value, 0, &mut push);
+                } else {
+                    notes.unknown += 1; // a parameter that takes no per-note modulation
+                }
             } else if let Some(event) = to_event(e) {
                 buffer[n] = event;
                 n += 1;
@@ -790,6 +820,9 @@ pub unsafe extern "C" fn clapjack_process(
         }
         if notes.ignored > 0 {
             p.ring_ignored.fetch_add(std::mem::take(&mut notes.ignored), std::sync::atomic::Ordering::Relaxed);
+        }
+        if notes.unknown > 0 {
+            p.ring_unknown.fetch_add(std::mem::take(&mut notes.unknown), std::sync::atomic::Ordering::Relaxed);
         }
         let lost = notes.take_lost();
         if lost > 0 {

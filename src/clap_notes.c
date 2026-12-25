@@ -35,9 +35,13 @@ struct JalvClapNotesImpl {
 
   // The process thread's counts (read by the main thread: relaxed)
   uint64_t notes;   ///< Note ons and offs given to the plugin
+  uint64_t exprs;   ///< Per-note expressions given (UMP records)
+  uint64_t mods;    ///< Per-note parameter modulations given (PARAM records)
   uint64_t late;    ///< Records read after their frame (at the cycle's start)
-  uint64_t resumed; ///< Times the producer's watchdog had evicted the cursor (records lost)
-  uint64_t other;   ///< Records not a note on or off (those come by JACK MIDI), or UMP (not yet)
+  uint64_t resumed; ///< Times the producer's watchdog had evicted the cursor, or its index ran past ours (records lost)
+  uint64_t behind;  ///< Cycles the producer's index was behind ours (a confused producer): nothing read
+  uint64_t other;   ///< Records clapjack doesn't take: not a note on or off, an expression or a modulation (those
+                    ///< come by JACK MIDI), a UMP message of another kind, no id
   uint64_t far;     ///< Records due far later: dropped
   uint64_t full;    ///< Notes with no room in the cycle's events: dropped
 };
@@ -106,12 +110,16 @@ jalv_clap_notes_attach(JalvClapNotes* const notes, const int fd, const char* con
     jalv_clap_notes_detach(notes);
   }
 
-  const int   map_fd = fd > 0 ? fd : shm_open(name, O_RDWR, 0);
+  // A name with a slash after its first character is a file's path (another process's memfd: /proc/PID/fd/N),
+  // else a POSIX shared memory object's name
+  const int map_fd = fd > 0                    ? fd
+                     : strchr(name + 1, '/') ? open(name, O_RDWR | O_CLOEXEC)
+                                               : shm_open(name, O_RDWR, 0);
   const char* why    = NULL;
   struct stat st;
   void*       mem = MAP_FAILED;
   if (map_fd < 0) {
-    why = "can't open the shared memory object";
+    why = "can't open it";
   } else if (fstat(map_fd, &st) || st.st_size <= 0) {
     why = "can't stat the area";
   } else {
@@ -195,20 +203,31 @@ jalv_clap_notes_command(JalvClapNotes* const notes, const char* const cmd)
   }
   if (!strncmp(cmd, "notes stats", 11)) {
     fprintf(stdout,
-            "#NOTE> ring stats attached=%d notes=%llu late=%llu resumed=%llu other=%llu far=%llu full=%llu "
-            "ignored=%llu\n",
+            "#NOTE> ring stats attached=%d notes=%llu exprs=%llu mods=%llu late=%llu resumed=%llu behind=%llu "
+            "other=%llu far=%llu full=%llu ignored=%llu unknown=%llu\n",
             notes->mem != NULL,
             (unsigned long long)__atomic_load_n(&notes->notes, __ATOMIC_RELAXED),
+            (unsigned long long)__atomic_load_n(&notes->exprs, __ATOMIC_RELAXED),
+            (unsigned long long)__atomic_load_n(&notes->mods, __ATOMIC_RELAXED),
             (unsigned long long)__atomic_load_n(&notes->late, __ATOMIC_RELAXED),
             (unsigned long long)__atomic_load_n(&notes->resumed, __ATOMIC_RELAXED),
+            (unsigned long long)__atomic_load_n(&notes->behind, __ATOMIC_RELAXED),
             (unsigned long long)__atomic_load_n(&notes->other, __ATOMIC_RELAXED),
             (unsigned long long)__atomic_load_n(&notes->far, __ATOMIC_RELAXED),
             (unsigned long long)__atomic_load_n(&notes->full, __ATOMIC_RELAXED),
-            (unsigned long long)clapjack_ring_ignored(notes->plugin));
+            (unsigned long long)clapjack_ring_ignored(notes->plugin),
+            (unsigned long long)clapjack_ring_unknown(notes->plugin));
     fflush(stdout);
     return true;
   }
   return false;
+}
+
+static bool
+is_ring(const ClapjackEvent* const e)
+{
+  return e->kind == CLAPJACK_RING_NOTE || e->kind == CLAPJACK_RING_EXPRESSION ||
+         e->kind == CLAPJACK_RING_PARAM_MOD;
 }
 
 /// Insert e into events (n, frame order) after the ring's of its frame (the ring's order), before JACK MIDI's
@@ -217,7 +236,7 @@ insert(ClapjackEvent* const events, const uint32_t n, const ClapjackEvent* const
 {
   uint32_t j = n;
   for (; j > 0U && (events[j - 1U].frame > e->frame ||
-                    (events[j - 1U].frame == e->frame && events[j - 1U].kind != CLAPJACK_RING_NOTE));
+                    (events[j - 1U].frame == e->frame && !is_ring(&events[j - 1U])));
        --j) {
     events[j] = events[j - 1U];
   }
@@ -244,10 +263,15 @@ jalv_clap_notes_read(JalvClapNotes* const notes,
       count(&notes->resumed);
     }
     const uint32_t capacity = r->capacity; // checked at the attach; the producer may scribble on it later
-    const uint32_t written  = zynring_written(r);
+    uint32_t       written  = zynring_written(r);
     uint32_t       i        = zynring_read_index(r, c);
-    if (written - i > capacity) {
-      i = written; // more than the ring holds: the producer is confused, the records lost
+    if ((int32_t)(written - i) < 0) {
+      // The producer's index behind ours: a confused producer (or a torn write of it). Nothing read, and our index
+      // never moves back (that would play its records again)
+      count(&notes->behind);
+      i = written = zynring_read_index(r, c);
+    } else if (written - i > capacity) {
+      i = written; // more than the ring holds: records lost (overwritten)
       count(&notes->resumed);
     }
     for (uint32_t k = 0U; i != written && k < MAX_RECORDS_PER_CYCLE; ++i, ++k) {
@@ -266,7 +290,37 @@ jalv_clap_notes_read(JalvClapNotes* const notes,
       if (at < 0) {
         count(&notes->late);
       }
-      if ((m.flags & ZYNRING_MIDI_UMP) || m.size != 3U || (m.data[0] & 0xE0U) != 0x80U) {
+      ClapjackEvent e = {0};
+      e.frame         = at < 0 ? 0U : (uint32_t)at;
+      e.id            = m.id & 0x7FFFFFFFU; // CLAP's note ids are int32 (zynthian's: bit 31 clear)
+      uint64_t* given = &notes->notes;
+      const uint8_t kinds = m.flags & (ZYNRING_MIDI_UMP | ZYNRING_MIDI_PARAM);
+      if (kinds == ZYNRING_MIDI_UMP && m.size == 8U && e.id) {
+        // A note's expression: one MIDI 2.0 per-note message (zynring.h, "Per-note expression")
+        double    value = 0.0;
+        const int kind  = zynring_ump_expr_decode(m.data, NULL, &value);
+        if (kind == ZYNRING_EXPR_NONE) {
+          count(&notes->other);
+          continue;
+        }
+        e.kind    = CLAPJACK_RING_EXPRESSION;
+        e.data[0] = (uint8_t)kind; // as ClapjackEvent's: 0 tuning, 1 pressure, 2 brightness
+        e.value   = value;
+        given     = &notes->exprs;
+      } else if (kinds == ZYNRING_MIDI_PARAM && m.size == 8U && e.id) {
+        // A note's modulation of a parameter (zynring.h, "Per-note parameter modulation")
+        uint32_t param  = 0U;
+        float    amount = 0.0f;
+        zynring_param_decode(m.data, &param, &amount);
+        e.kind  = CLAPJACK_RING_PARAM_MOD;
+        memcpy(e.data, &param, 4U);
+        e.value = (double)amount;
+        given   = &notes->mods;
+      } else if (!kinds && m.size == 3U && (m.data[0] & 0xE0U) == 0x80U) {
+        e.kind = CLAPJACK_RING_NOTE;
+        e.size = 3U;
+        memcpy(e.data, m.data, 3U);
+      } else {
         count(&notes->other);
         continue;
       }
@@ -274,14 +328,8 @@ jalv_clap_notes_read(JalvClapNotes* const notes,
         count(&notes->full);
         continue;
       }
-      ClapjackEvent e = {0};
-      e.frame         = at < 0 ? 0U : (uint32_t)at;
-      e.kind          = CLAPJACK_RING_NOTE;
-      e.id            = m.id & 0x7FFFFFFFU; // CLAP's note ids are int32 (zynthian's: bit 31 clear)
-      e.size          = 3U;
-      memcpy(e.data, m.data, 3U);
       n = insert(events, n, &e);
-      count(&notes->notes);
+      count(given);
     }
     zynring_release(r, c, i);
   }

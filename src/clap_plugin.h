@@ -26,6 +26,8 @@ typedef enum {
   CLAPJACK_PARAM_VALUE = 2, ///< A parameter's plain value: id, value
   CLAPJACK_PARAM_MOD   = 3, ///< An offset around a parameter's value (CLAP's modulation): id, value
   CLAPJACK_RING_NOTE   = 4, ///< A note on or off of the note ring: data[0..3], id the ring's note id (0: none)
+  CLAPJACK_RING_EXPRESSION = 5, ///< The ring's note id's expression: data[0] 0 tuning (semitones), 1 pressure, 2 brightness; value
+  CLAPJACK_RING_PARAM_MOD  = 6, ///< The ring's note id's modulation: data[0..4] the parameter id (native); value the amount
 } ClapjackEventKind;
 
 /// An event of a block, at a frame of it. Inputs: in frame order.
@@ -130,6 +132,11 @@ clapjack_note_ends_lost(const ClapjackPlugin* plugin);
 /// the next block on. Any thread.
 void
 clapjack_set_ring_notes(const ClapjackPlugin* plugin, bool ring);
+
+/// The ring's expression and modulation records skipped so far (no such note, a parameter without per-note
+/// modulation, a port that takes MIDI). Any thread.
+uint64_t
+clapjack_ring_unknown(const ClapjackPlugin* plugin);
 
 /// JACK MIDI note ons and offs skipped for the note ring so far. Any thread.
 uint64_t

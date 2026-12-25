@@ -138,6 +138,9 @@ pub struct NoteIn {
     ring: bool,
     /// JACK MIDI note ons and offs skipped while the ring gives the notes
     pub ignored: u64,
+    /// The ring's expression and modulation records for an id with no note here (none yet, or ended), or for a
+    /// parameter that takes no per-note modulation, or for a port that takes MIDI
+    pub unknown: u64,
 }
 
 impl NoteIn {
@@ -163,6 +166,7 @@ impl NoteIn {
             lost: 0,
             ring: false,
             ignored: 0,
+            unknown: 0,
         });
         // Taken from the top: id 0 first
         for (i, f) in n.free.iter_mut().enumerate() {
@@ -438,6 +442,54 @@ impl NoteIn {
                     }
                 }
             }
+        }
+    }
+
+    /// The slot of the ring's note `id` while it sounds (held, or released and waiting for its NOTE_END)
+    fn ring_slot(&self, id: i32) -> Option<usize> {
+        (id > 0).then(|| (0..NOTE_IDS).find(|&j| self.slots[j].ext == id && self.slots[j].state != State::Free)).flatten()
+    }
+
+    /// The ring's note `id`'s expression (`kind` 0 tuning in semitones, 1 pressure, 2 brightness, as zynring's
+    /// ZYNRING_EXPR_*) at `frame`, addressed by its id, channel and key; skipped (counted) for an id with no note here
+    pub fn ring_expression(&mut self, frame: u32, id: i32, kind: usize, value: f64, port: u16, out: &mut impl FnMut(Event) -> bool) {
+        let (Some(i), Some(&x), Mode::Clap { .. }) = (self.ring_slot(id), EXPRESSIONS.get(kind), self.mode) else {
+            self.unknown += 1;
+            return;
+        };
+        let s = self.slots[i];
+        if !out(expression(x, frame, id, i32::from(port), s.channel.into(), s.key.into(), value)) {
+            self.dropped += 1;
+        }
+    }
+
+    /// The ring's note `id`'s modulation of parameter `param` (the note's offset, in the parameter's units) at
+    /// `frame`: CLAP's PARAM_MOD with the note's id, channel and key; skipped (counted) for an id with no note here
+    #[allow(clippy::too_many_arguments)]
+    pub fn ring_param_mod(&mut self, frame: u32, id: i32, param: u32, amount: f64, port: u16, out: &mut impl FnMut(Event) -> bool) {
+        let (Some(i), Mode::Clap { .. }) = (self.ring_slot(id), self.mode) else {
+            self.unknown += 1;
+            return;
+        };
+        let s = self.slots[i];
+        let e = Event::from(&clap_event_param_mod {
+            header: clap_event_header {
+                size: size_of::<clap_event_param_mod>() as u32,
+                time: frame,
+                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                type_: CLAP_EVENT_PARAM_MOD,
+                flags: 0,
+            },
+            param_id: param,
+            cookie: std::ptr::null_mut(),
+            note_id: id,
+            port_index: port as i16,
+            channel: s.channel.into(),
+            key: s.key.into(),
+            amount,
+        });
+        if !out(e) {
+            self.dropped += 1;
         }
     }
 
@@ -727,6 +779,48 @@ mod tests {
         // Without an id: a note as JACK MIDI's, under clapjack's own id
         let own = ring(&mut n, &[(&[0x91, 62, 100], 0)]);
         assert!(matches!(own[..], [(CLAP_EVENT_NOTE_ON, id, 1, 62, _)] if (0..NOTE_IDS as i32).contains(&id)), "{own:?}");
+    }
+
+    #[test]
+    fn ring_expressions_and_modulation_address_their_note() {
+        let mut n = NoteIn::new(CLAP_ONLY, 1000.0);
+        let mut got = Vec::new();
+        ring(&mut n, &[(&[0x93, 60, 100], A)]);
+        n.ring_expression(5, A, 0, 12.0, 0, &mut |e: Event| {
+            got.push(describe(&e));
+            true
+        });
+        n.ring_expression(6, A, 2, 0.25, 0, &mut |e: Event| {
+            got.push(describe(&e));
+            true
+        });
+        assert_eq!(got, [(TUNING, A, 3, 60, 12.0), (BRIGHTNESS, A, 3, 60, 0.25)], "its id, channel and key");
+        let mut m = None;
+        n.ring_param_mod(7, A, 1026, -0.4, 0, &mut |e: Event| {
+            m = Some(e.get::<clap_event_param_mod>());
+            true
+        });
+        let m = m.expect("a PARAM_MOD");
+        assert_eq!((m.header.type_, m.header.time, m.param_id, m.note_id, m.channel, m.key, m.amount), (CLAP_EVENT_PARAM_MOD, 7, 1026, A, 3, 60, -0.4));
+        // Released and waiting for its NOTE_END: still addressed (its release may still move)
+        ring(&mut n, &[(&[0x83, 60, 0], A)]);
+        let mut sent = 0;
+        n.ring_expression(8, A, 1, 0.5, 0, &mut |_| {
+            sent += 1;
+            true
+        });
+        assert_eq!((sent, n.unknown), (1, 0));
+        // An id with no note here (none, or ended): skipped and counted
+        n.end_block(64, &[end_of(A, 3, 60)]);
+        n.ring_expression(9, A, 1, 0.5, 0, &mut |_| panic!("ended"));
+        n.ring_param_mod(9, B, 1026, 0.1, 0, &mut |_| panic!("never played"));
+        n.ring_expression(9, 0, 1, 0.5, 0, &mut |_| panic!("no id"));
+        assert_eq!(n.unknown, 3);
+        // A port that takes MIDI has no per-note form for them
+        let mut raw = NoteIn::new(Mode::Raw, 1000.0);
+        ring(&mut raw, &[(&[0x90, 60, 100], A)]);
+        raw.ring_expression(0, A, 0, 1.0, 0, &mut |_| panic!("MIDI port"));
+        assert_eq!(raw.unknown, 1);
     }
 
     #[test]

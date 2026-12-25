@@ -32,7 +32,8 @@
  * (the note-ids design, zynthian-stuff research/2026-12-22-note-ids-design.md §2, §3), the source
  * input (zmip) and the router output (zmop), flags, the channel and key at the source (before the
  * router's channel translation and transposition) and up to 8 data bytes (a MIDI 1.0 message without
- * SysEx, or one MIDI 2.0 UMP message of up to 64 bits: flag _UMP). The users: ZynMidiRouter's step_out
+ * SysEx; one MIDI 2.0 UMP message, a note's expression: flag _UMP; a per-note parameter modulation: flag _PARAM;
+ * "Per-note expression" below). The users: ZynMidiRouter's step_out
  * tap for zynseq (zmop_get_step_ring()) and its chain zmops' output rings (zmop_get_out_ring(),
  * zynsmf's recording).
  *
@@ -116,9 +117,11 @@ typedef struct {
 #define ZYNRING_MIDI_MASTER 0x02    /* an MPE device's event on a zone's master channel (it applies to all its notes) */
 #define ZYNRING_MIDI_DERIVED 0x04   /* made by the producer for the note `id` (e.g. the router's tuning bend): consumers that count notes skip it */
 #define ZYNRING_MIDI_STANDIN 0x08   /* `id` is a stand-in, given where an event arrived without one */
-#define ZYNRING_MIDI_UMP 0x10       /* data is one MIDI 2.0 UMP message (no producer writes one yet) */
+#define ZYNRING_MIDI_UMP 0x10       /* data is one MIDI 2.0 UMP message: a note's expression (below, "Per-note expression") */
 #define ZYNRING_MIDI_REPLAY 0x20    /* a derived note (it has a `parent`) takes the parent's modulation from the parent's start,
                                        shifted to its own start (e.g. a delay's echo); without it: during the parent's life (an arp) */
+#define ZYNRING_MIDI_PARAM 0x40     /* data is a per-note parameter modulation (CLAP PARAM_MOD; below, "Per-note parameter
+                                       modulation"): u32 param id + f32 amount; size 8; exclusive with _UMP */
 
 /* Note ids (note-ids design §2.3): origin << 28 | counter, bit 31 = 0 (a valid CLAP note_id), counter != 0 */
 #define ZYNRING_ID_ORIGIN_SHIFT 28
@@ -356,6 +359,171 @@ static inline int zynring_midi_push(zynring* r, const zynring_midi_meta* meta, c
     m->reserved2 = 0;
     zynring_commit(r);
     return 1;
+}
+
+/* ---- Per-note expression (N3: zynthian-stuff research/2026-12-22-note-ids-design.md "N3") ----
+
+   A note's expression travels as its own record next to its note on and off: flag ZYNRING_MIDI_UMP, data one 64-bit
+   MIDI 2.0 Channel Voice message (UMP message type 0x4), size 8. The layouts (Universal MIDI Packet (UMP) Format
+   and MIDI 2.0 Protocol, M2-104-UM v1.1.1, §7.4 "MIDI 2.0 Channel Voice Messages", the controller numbers in its
+   Appendix A "MIDI 2.0 Registered Per-Note Controllers"; the bit fields as alsa-lib's ump_msg.h has them):
+
+     word 0 = mt (4 bits, 0x4) | group (4) | status (4) | channel (4) | note number (8) | index (8)
+     word 1 = the 32-bit data
+
+     §7.4.3  Poly Pressure                    status 0xA, index 0 (reserved)  data: 0..0xFFFFFFFF
+     §7.4.4  Registered Per-Note Controller   status 0x0, index the controller data: 0..0xFFFFFFFF
+     §7.4.12 Per-Note Pitch Bend              status 0x6, index 0 (reserved)  data: 0x80000000 the centre
+
+   In the record: word 0 at data[0..4], word 1 at data[4..8], each a uint32_t in native byte order (as UMP words are
+   kept in memory; little endian on every zynthian target). Consumers ignore the group and channel (0 when written).
+
+   What the ring carries (one form per kind; JACK ports keep MIDI 1.0):
+   - pitch: Per-Note Pitch Bend, linear over +-ZYNRING_UMP_BEND_SEMITONES: semitones = (v - 2^31) / 2^31 * 48. It is
+     the offset from the note's own key (0 at its note on), absolute (each record replaces the last); producers clamp
+     to +-48. The range is fixed for the ring: no Per-Note Pitch Bend Sensitivity (§7.4.13, RPN #00/07) is sent or
+     read. (CLAP: NOTE_EXPRESSION tuning.)
+   - pressure: Poly Pressure, v / 2^32 -> 0..1. (CLAP: pressure.)
+   - timbre: Registered Per-Note Controller 74 (ZYNRING_UMP_RPNC_TIMBRE; Appendix A: Sound Controller 5,
+     Brightness), v / 2^32 -> 0..1. (CLAP: brightness.)
+   - reserved (no producer writes them yet; a consumer maps them once one does): Registered Per-Note Controllers
+     #1 modulation (CLAP vibrato), #7 volume, #10 pan, #11 expression.
+   - a zone master's expression stays a channel message (MIDI 1.0 bytes, flag ZYNRING_MIDI_MASTER), as before.
+
+   The rules (producers and consumers):
+   - an expression or PARAM record is addressed by its `id` (never 0) and follows that id's note on in the ring;
+     a record for an id the consumer doesn't know (no note on yet, or the note ended) is skipped and counted;
+   - records of one frame keep the ring's order (a consumer must not reorder them, e.g. by sorting on the frame);
+   - `src_key` and the UMP note number are the sounding key (for consumers without ids); src_chan as for any record.
+
+   ---- Per-note parameter modulation (CLAP PARAM_MOD) ----
+
+   Flag ZYNRING_MIDI_PARAM (never with _UMP), size 8: data[0..4] the parameter id (uint32_t), data[4..8] the amount
+   (float, the parameter's own units), native order. The note's offset around the parameter's value, absolute (each
+   record replaces the last); it ends with the note's voice. The id (the note's) is never 0. */
+#define ZYNRING_UMP_BEND_SEMITONES 48
+#define ZYNRING_UMP_MT_CV2 0x4u              /* UMP message type: MIDI 2.0 Channel Voice (64 bits) */
+#define ZYNRING_UMP_RPNC 0x0u                /* the statuses: Registered Per-Note Controller */
+#define ZYNRING_UMP_PN_BEND 0x6u             /*   Per-Note Pitch Bend */
+#define ZYNRING_UMP_POLY_PRESSURE 0xAu       /*   Poly Pressure */
+#define ZYNRING_UMP_RPNC_TIMBRE 74u          /* the registered per-note controllers: 74 timbre (written) */
+#define ZYNRING_UMP_RPNC_MODULATION 1u       /*   reserved (not written yet): modulation, volume, pan, expression */
+#define ZYNRING_UMP_RPNC_VOLUME 7u
+#define ZYNRING_UMP_RPNC_PAN 10u
+#define ZYNRING_UMP_RPNC_EXPRESSION 11u
+
+/* The expression kinds of the helpers */
+enum { ZYNRING_EXPR_NONE = -1, ZYNRING_EXPR_PITCH = 0, ZYNRING_EXPR_PRESSURE = 1, ZYNRING_EXPR_TIMBRE = 2 };
+
+static inline uint32_t zynring_ump_word0(uint32_t status, uint8_t note, uint8_t index) {
+    return ZYNRING_UMP_MT_CV2 << 28 | (status & 0xFu) << 20 | (uint32_t)(note & 0x7F) << 8 | index;
+}
+
+/* Semitones (the offset from the note's key) as the 32-bit per-note bend, clamped to +-48 (*clamped: 1 if it was;
+   may be NULL) */
+static inline uint32_t zynring_ump_bend_from_semitones(double semitones, int* clamped) {
+    double v = semitones / ZYNRING_UMP_BEND_SEMITONES;
+    int c = 0;
+    if (v != v)
+        v = 0.0;    /* NaN */
+    if (v > 1.0) {
+        v = 1.0;
+        c = 1;
+    } else if (v < -1.0) {
+        v = -1.0;
+        c = 1;
+    }
+    if (clamped)
+        *clamped = c;
+    double u = 2147483648.0 + v * 2147483648.0 + 0.5;
+    return u >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)u;
+}
+
+static inline double zynring_ump_bend_to_semitones(uint32_t v) {
+    return ((double)v - 2147483648.0) / 2147483648.0 * ZYNRING_UMP_BEND_SEMITONES;
+}
+
+/* 0..1 as a 32-bit unipolar value (clamped) and back */
+static inline uint32_t zynring_ump_unit_from(double value) {
+    if (!(value > 0.0))
+        return 0;   /* also NaN */
+    if (value >= 1.0)
+        return 0xFFFFFFFFu;
+    double u = value * 4294967296.0 + 0.5;
+    return u >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)u;
+}
+
+static inline double zynring_ump_unit_to(uint32_t v) {
+    return (double)v / 4294967296.0;
+}
+
+/* A note's expression of kind ZYNRING_EXPR_* (pitch: semitones from the note's key; pressure, timbre: 0..1) for the
+   sounding key `note` as UMP data (8 bytes: two native words); 1 if the value was clamped, -1 for an unknown kind */
+static inline int zynring_ump_expr_encode(int kind, uint8_t note, double value, uint8_t* data) {
+    uint32_t w[2];
+    int clamped = 0;
+    switch (kind) {
+    case ZYNRING_EXPR_PITCH:
+        w[0] = zynring_ump_word0(ZYNRING_UMP_PN_BEND, note, 0);
+        w[1] = zynring_ump_bend_from_semitones(value, &clamped);
+        break;
+    case ZYNRING_EXPR_PRESSURE:
+        w[0] = zynring_ump_word0(ZYNRING_UMP_POLY_PRESSURE, note, 0);
+        clamped = !(value >= 0.0 && value <= 1.0);
+        w[1] = zynring_ump_unit_from(value);
+        break;
+    case ZYNRING_EXPR_TIMBRE:
+        w[0] = zynring_ump_word0(ZYNRING_UMP_RPNC, note, ZYNRING_UMP_RPNC_TIMBRE);
+        clamped = !(value >= 0.0 && value <= 1.0);
+        w[1] = zynring_ump_unit_from(value);
+        break;
+    default:
+        return -1;
+    }
+    memcpy(data, w, 8);
+    return clamped;
+}
+
+/* UMP data (8 bytes) as a note's expression: its kind (ZYNRING_EXPR_*; ZYNRING_EXPR_NONE: not one of the three: a
+   reserved controller, another message), *note the UMP's note number, *value as zynring_ump_expr_encode's */
+static inline int zynring_ump_expr_decode(const uint8_t* data, uint8_t* note, double* value) {
+    uint32_t w[2];
+    memcpy(w, data, 8);
+    if (w[0] >> 28 != ZYNRING_UMP_MT_CV2)
+        return ZYNRING_EXPR_NONE;
+    uint32_t status = (w[0] >> 20) & 0xFu;
+    uint8_t n = (uint8_t)((w[0] >> 8) & 0x7F);
+    uint8_t index = (uint8_t)(w[0] & 0xFF);
+    int kind;
+    double v;
+    if (status == ZYNRING_UMP_PN_BEND) {
+        kind = ZYNRING_EXPR_PITCH;
+        v = zynring_ump_bend_to_semitones(w[1]);
+    } else if (status == ZYNRING_UMP_POLY_PRESSURE) {
+        kind = ZYNRING_EXPR_PRESSURE;
+        v = zynring_ump_unit_to(w[1]);
+    } else if (status == ZYNRING_UMP_RPNC && index == ZYNRING_UMP_RPNC_TIMBRE) {
+        kind = ZYNRING_EXPR_TIMBRE;
+        v = zynring_ump_unit_to(w[1]);
+    } else {
+        return ZYNRING_EXPR_NONE;
+    }
+    if (note)
+        *note = n;
+    if (value)
+        *value = v;
+    return kind;
+}
+
+/* A PARAM record's data (8 bytes) and back */
+static inline void zynring_param_encode(uint32_t param_id, float amount, uint8_t* data) {
+    memcpy(data, &param_id, 4);
+    memcpy(data + 4, &amount, 4);
+}
+
+static inline void zynring_param_decode(const uint8_t* data, uint32_t* param_id, float* amount) {
+    memcpy(param_id, data, 4);
+    memcpy(amount, data + 4, 4);
 }
 
 /* A frame relative to a cycle's start (signed: < 0 is before it; the 32-bit frame time wraps) */

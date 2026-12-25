@@ -42,8 +42,10 @@ the key is still held is printed then, once. Ends there was no room for (1024 wa
 
 **The note ring** (`--notes-fd FD`, `--notes-shm NAME`, `notes attach NAME|detach|stats`; `src/clap_notes.c`,
 `src/zynring.h`): zynthian's notes with their own ids, past JACK MIDI and MPE. The ring is zyncoder's zynring v2
-(`zynring.h`, vendored byte for byte from zyncoder's `hjanetzek/testing`: 32-byte frame-stamped MIDI records with a
-note id), made by the host in shared memory (a memfd given as an fd, or a POSIX shared memory object); clapjack claims
+(`zynring.h`, vendored byte for byte from zyncoder, now its `n3` f8159a4: 32-byte frame-stamped MIDI records with a
+note id), made by the host in shared memory (a memfd given as an fd, or a POSIX shared memory object; `notes attach`
+also takes a file's path, so another process's memfd as `/proc/PID/fd/N`: a name with a slash after its first
+character is a path); clapjack claims
 one of its 4 reader cursors and prints `#NOTE> ring attached CAPACITY` (before the prompt, for the options), or
 `#NOTE> ring error WHY` (a bad header, all cursors taken, no such object). While attached:
 - the plugin's notes come from the ring: its note ons and offs at their record's frame of the cycle (a record due in
@@ -53,13 +55,22 @@ one of its 4 reader cursors and prints `#NOTE> ring attached CAPACITY` (before t
 - JACK MIDI's note ons and offs are skipped (they are the ring's copies, from the producer's port: that JACK edge
   stays, for the graph's order). Everything else still comes from JACK MIDI: controllers, pitch bend, pressure, and
   MPE's member channel expressions, which address the ring's note sounding on that channel;
+- a note's expression (flag ZYNRING_MIDI_UMP: one MIDI 2.0 per-note message, zynring.h's "Per-note expression")
+  is CLAP's NOTE_EXPRESSION of that note's id, channel and key: per-note pitch bend as tuning (fixed +-48
+  semitones), poly pressure as pressure, registered per-note controller 74 as brightness (`exprs`);
+- a note's modulation (flag ZYNRING_MIDI_PARAM: a parameter id and an amount, "Per-note parameter modulation") is
+  CLAP's PARAM_MOD with that note's id, channel and key (`mods`), for a parameter the plugin marks modulatable per
+  note id (`"per_note":true`); others, and records for an id with no note here (none yet, or ended), are skipped
+  (`unknown`), as are both for a port that takes MIDI. Such records follow their note's note on in the ring;
+  records of one frame keep the ring's order;
 - the producer's watchdog may evict a reader that stalls: clapjack takes its cursor back at the next cycle
-  (`resumed` counts it; the records meanwhile are lost). Records that aren't a note on or off (or are UMP, not yet)
-  are skipped (`other`); a record due more than 2^20 frames ahead is dropped (`far`).
+  (`resumed` counts it; the records meanwhile are lost). A producer index behind clapjack's is never followed
+  back (that would play its records again): nothing is read in that cycle (`behind`). Other records (MIDI 1.0
+  that isn't a note on or off, a UMP message of another kind, no id) are skipped (`other`); a record due more than
+  2^20 frames ahead is dropped (`far`).
 `notes detach` gives the cursor back (the process thread done with the ring first): JACK MIDI's notes play again.
-`notes stats`: `#NOTE> ring stats attached=0|1 notes=N late=N resumed=N other=N far=N full=N ignored=N` (ignored:
-JACK note ons and offs skipped). Not yet: per-note expression and PARAM_MOD from the ring (their records are being
-designed on zynthian's side).
+`notes stats`: `#NOTE> ring stats attached=0|1 notes=N exprs=N mods=N late=N resumed=N behind=N other=N far=N
+full=N ignored=N unknown=N` (ignored: JACK note ons and offs skipped).
 
 **Choke** (CLAP_EVENT_NOTE_CHOKE, host to plugin: end voices at once, without release, as one drum pad chokes another
 or a stop button silences everything): to a port that takes CLAP notes alone, all sound off (controller 120) on a
@@ -248,8 +259,11 @@ With a JACK server (PipeWire's: run them under `pw-jack`), JACK-Client and numpy
   release; refused on a parameter that takes none.
 - `test/test_clap_notes.py build/clapjack`: the note ring, with the test as zynthian (a ring in shared memory,
   records from its JACK cycle): ring notes sound under their ids and come back in `#NOTE> end`, two notes of one key,
-  a note at its record's frame of the cycle, JACK notes skipped while attached and playing after `notes detach`,
-  `notes attach` at run time, a bad ring refused.
+  a note on and off in one frame, a note at its record's frame of the cycle, JACK notes skipped while attached and
+  playing after `notes detach`, `notes attach` at run time, a bad ring refused; with Surge XT, a pitch record
+  doubling a held note's frequency and a per-note modulation of its Osc 1 volume making it quieter, the next note
+  untouched. `meson test test_clap_notes` (unit): the reader against zynring.h's own producer and encoders, value
+  by value, a producer index going back.
 - `test/run_vm_tests.sh [PATH/clap-plugins.clap]`: all of them (the CLAP and the LV2 end-to-end tests) in a test VM,
   not on a desktop's audio server: zynthian-ui's `tools/vm_new.sh --owner WHO --purpose WHY NAME` (Arch), there
   `sudo pacman -S --needed meson rust dpf-plugins-clap ot-keys-clap ob-xf-clap mimid-lv2`, the tree (or a build
