@@ -220,6 +220,12 @@ Oscairn's Basic Synth and Delay; the other tests with Kars, OneTrick KEYS, OB-Xf
   factory and crashed at the first `presets`; it doesn't any more (`patches/0003`), and SpectMorph lists no presets.
 - **Oscairn's own plugins** (Basic Synth) list their factory presets but apply them through Oscairn's sound contexts
   extension, not CLAP's preset-load: `preset` answers `error: unknown preset <…>: Plugin cannot load presets`.
+- **Surge XT 1.3.4** reports `default_value` 0 for every parameter (775) in its `clap_param_info`, asked directly
+  without a host library in between (2026-12-25), so `--describe` says `"default":0` for all of them. Its real start
+  values are the ones it has after loading: clapjack's `#CTR>` lines (Global Volume 0.96, Osc 1 Volume 1).
+- **Per-note checks:** Surge XT applies CLAP tuning and per-note PARAM_MOD on its voices. Basic Synth takes pressure
+  and volume expressions only, and free-audio's ADSR test plugin has one envelope, no voices: it flags its
+  parameters per-note but ignores per-note modulation.
 
 ## Timed automation
 
