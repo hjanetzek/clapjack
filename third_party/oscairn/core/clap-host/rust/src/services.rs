@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What the process gives every plugin host: its accelerators (oscairn.hardware, RFC 0004: the hardware service, in
-//! C++, sets its table) and the observer told of each activation before it allocates (RFC 0025: a worker's engine
+//! What the process gives every plugin host: its accelerators (oscairn.hardware, RFC 0004: hardware_service.rs's
+//! table) and the observer told of each activation before it allocates (RFC 0025: a worker's engine
 //! refits its memory limit, or refuses). Both are set once, before any plugin loads.
 use crate::bindings::oscairn_clap_hardware;
 use oscairn_clap_sys::oscairn_memory_t;
@@ -43,19 +43,4 @@ pub fn activating(declared: Option<&oscairn_memory_t>) -> Result<(), String> {
     let refused = unsafe { f(context, declared.map_or(std::ptr::null(), |d| d)) };
     // SAFETY: the observer's NUL-terminated reason, valid until its next call.
     if refused.is_null() { Ok(()) } else { Err(unsafe { CStr::from_ptr(refused) }.to_string_lossy().into_owned()) }
-}
-
-/// # Safety
-/// As set_hardware.
-#[no_mangle]
-pub unsafe extern "C" fn rust_clap_set_hardware(table: *const oscairn_clap_hardware) {
-    // SAFETY: the caller's.
-    unsafe { set_hardware(table) }
-}
-/// # Safety
-/// As observe_activations.
-#[no_mangle]
-pub unsafe extern "C" fn rust_clap_observe_activations(activating: Option<Activating>, context: *mut c_void) {
-    // SAFETY: the caller's.
-    unsafe { observe_activations(activating, context) }
 }

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The oracle the differential runs is built by the POSIX build (core/CMakeLists.txt), and the bytes below need
-// std::os::unix::ffi::OsStrExt, so the file is built only where both exist.
+// The bytes below need std::os::unix::ffi::OsStrExt.
 #![cfg(unix)]
 //
-// The Rust `plugin_search_paths` (core/clap-host/rust/src/plugin_discovery.rs) against the C++
-// `oscairn::pluginSearchPaths` (core/plugin-host/src/discovery.cpp): the same environment through both,
-// every path compared as raw bytes. The C++ side is tests/discovery_oracle.cpp, built by CMake as
-// oscairn-discovery-oracle (its path in OSCAIRN_DISCOVERY_ORACLE, which ctest sets) and run here.
+// The Rust `plugin_search_paths` (core/clap-host/rust/src/plugin_discovery.rs) against what the C++ one it replaced
+// answered to the same environment (tests/recorded/discovery-*.txt), every path compared as raw bytes.
 //
-// The C++ tests of discovery.cpp use no fixtures, so the inputs are generated: the environment variables
+// The inputs are generated: the environment variables
 // the function reads (HOME, LV2_PATH, and CLAP_PATH, which default_search_paths reads) in hostile
 // combinations -- unset, empty, separators, odd and non-UTF-8 names, long values.
 
@@ -16,11 +13,10 @@ use oscairn_clap_host::plugin_discovery::plugin_search_paths;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[path = "../../../test-support/recorded.rs"]
 mod recorded;
-/// What the C++ answered, for this system's own default folders; it is asked only with OSCAIRN_ORACLE set.
+/// What the C++ answered, for this system's own default folders.
 static CPP: recorded::Recorded = recorded::Recorded::new(if cfg!(target_os = "macos") {
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/recorded/discovery-macos.txt")
 } else {
@@ -29,12 +25,7 @@ static CPP: recorded::Recorded = recorded::Recorded::new(if cfg!(target_os = "ma
 
 /// What the C++ answers for `case`, which this process's environment holds.
 fn cpp(case: &Case) -> String {
-    CPP.text(format!("{case:?}"), || {
-        let oracle = std::env::var_os("OSCAIRN_DISCOVERY_ORACLE").expect("OSCAIRN_DISCOVERY_ORACLE, which ctest sets");
-        let output = Command::new(oracle).output().expect("runs the oracle");
-        assert!(output.status.success(), "the oracle fails for {case:?}:\n{}", String::from_utf8_lossy(&output.stderr));
-        String::from_utf8(output.stdout).expect("the oracle's output is UTF-8")
-    })
+    CPP.text(format!("{case:?}"))
 }
 
 /// The search paths as the oracle prints them: a count line, then each path as its byte length and the

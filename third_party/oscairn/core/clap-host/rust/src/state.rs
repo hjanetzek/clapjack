@@ -28,7 +28,7 @@ pub fn temporary_folder(parent: &Path) -> Option<PathBuf> {
 /// Windows has no mkdtemp: create_dir fails on a name that exists, so a name taken by someone else is never reused.
 /// The folder takes its parent's permissions, as the destination will.
 #[cfg(windows)]
-fn temporary_folder(parent: &Path) -> Option<PathBuf> {
+pub fn temporary_folder(parent: &Path) -> Option<PathBuf> {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) ^ std::process::id();
@@ -138,12 +138,17 @@ impl Bundle {
         Ok(Bundle { destination, temporary })
     }
     pub fn publish(mut self) -> Result<(), Failure> {
+        let whole = self.temporary.clone();
+        self.publish_folder(&whole)?;
+        self.temporary = PathBuf::new();
+        Ok(())
+    }
+    /// `folder`, inside this bundle's own, takes the destination's name; the rest goes with the bundle.
+    pub fn publish_folder(&self, folder: &Path) -> Result<(), Failure> {
         if self.destination.exists() || self.destination.is_symlink() {
             return Err(Failure::runtime("State destination already exists"));
         }
-        std::fs::rename(&self.temporary, &self.destination).map_err(|e| fs_error("rename", &e, &[&self.temporary, &self.destination]))?;
-        self.temporary = PathBuf::new();
-        Ok(())
+        std::fs::rename(folder, &self.destination).map_err(|e| fs_error("rename", &e, &[folder, &self.destination]))
     }
 }
 impl Drop for Bundle {

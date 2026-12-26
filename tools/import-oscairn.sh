@@ -24,11 +24,11 @@ commit=$(git -C "$repository" rev-parse --verify "$commit^{commit}")
 # and Oscairn's licence.
 paths="
 core/clap-host/rust
-core/plugin-host/src/clap_host.h
-core/plugin-host/include/kick_clap/Host.h
 core/clap-ext/include/oscairn-clap
 core/clap-host/third_party/clap/include/clap/version.h
 core/test-support/recorded.rs
+core/hardware/rust/Cargo.toml
+core/hardware/rust/src
 LICENSE
 "
 

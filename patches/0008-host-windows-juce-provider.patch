@@ -18,7 +18,7 @@ handler ends the process for. So:
   (clapjack's GTK windows).
 
 diff --git a/third_party/oscairn/core/clap-host/rust/src/host.rs b/third_party/oscairn/core/clap-host/rust/src/host.rs
-index e3f7c74..395b10f 100644
+index b299fbf..ce9ffd7 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/host.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/host.rs
 @@ -417,10 +417,12 @@ pub struct Host {
@@ -35,7 +35,7 @@ index e3f7c74..395b10f 100644
      gui_hints: AtomicBool,
      gui_size: AtomicU64,
      // oscairn.widget-data (RFC 0051): the feeds' ids as initialize kept them, and a bit for each the plugin says changed.
-@@ -1833,7 +1835,7 @@ fn find_gui(s: H) {
+@@ -1856,7 +1858,7 @@ fn find_gui(s: H) {
  pub fn show_gui(s: H, title: &CStr) -> R<()> {
      unsafe extern "C" fn closing(c: *mut c_void) {
          // SAFETY: the window's host, alive while its window is.
@@ -44,7 +44,7 @@ index e3f7c74..395b10f 100644
      }
      unsafe extern "C" fn resized(c: *mut c_void, w: *mut u32, h: *mut u32) {
          // SAFETY: as closing, on the main thread.
-@@ -1919,10 +1921,25 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
+@@ -1942,10 +1944,25 @@ pub fn show_gui(s: H, title: &CStr) -> R<()> {
          // SAFETY: as above.
          unsafe { window::show(window, true) };
      }
@@ -70,7 +70,7 @@ index e3f7c74..395b10f 100644
      if s.gui_created.swap(false, SeqCst) {
          s.live().call(s.gui.get().expect("the plugin's gui").destroy, ());
      }
-@@ -1932,7 +1949,7 @@ pub fn destroy_gui(s: H) {
+@@ -1955,7 +1972,7 @@ pub fn destroy_gui(s: H) {
          unsafe { window::free(window) };
          s.window.set(null_mut());
      }
@@ -79,7 +79,7 @@ index e3f7c74..395b10f 100644
          f.store(false, SeqCst);
      }
      s.gui_size.store(0, SeqCst);
-@@ -1943,7 +1960,13 @@ fn service_gui(s: H) {
+@@ -1966,7 +1983,13 @@ fn service_gui(s: H) {
          return;
      }
      if s.gui_gone.load(SeqCst) {
@@ -95,10 +95,10 @@ index e3f7c74..395b10f 100644
      }
      let (p, g) = (s.live(), s.gui.get().expect("the plugin's gui"));
 diff --git a/third_party/oscairn/core/clap-host/rust/src/instance.rs b/third_party/oscairn/core/clap-host/rust/src/instance.rs
-index 8cbc4c6..af7f5f9 100644
+index 6ec6c07..52f943d 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/instance.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/instance.rs
-@@ -317,8 +317,11 @@ impl Instance {
+@@ -332,8 +332,11 @@ impl Instance {
              return Err(failed());
          }
          if !show {
@@ -111,7 +111,7 @@ index 8cbc4c6..af7f5f9 100644
              }
              return Ok(());
          }
-@@ -328,6 +331,11 @@ impl Instance {
+@@ -343,6 +346,11 @@ impl Instance {
          let title = CString::new(title.split('\0').next().unwrap_or_default()).unwrap_or_default();
          show_gui(h, &title).inspect_err(|_| destroy_gui(h)).map_err(Failure::runtime)
      }
@@ -124,22 +124,22 @@ index 8cbc4c6..af7f5f9 100644
          let h = self.h();
          (!h.plugin.get().is_null() && h.has_declared.get()).then(|| h.declared.get())
 diff --git a/third_party/oscairn/core/clap-host/rust/src/lib.rs b/third_party/oscairn/core/clap-host/rust/src/lib.rs
-index 730de98..b5e5071 100644
+index 4c7b8e2..ff3725a 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/lib.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/lib.rs
-@@ -26,6 +26,7 @@ pub use instance::{general, note_plugin_load, plugin_instances_loaded, precise,
- pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_INVALID_ARGUMENT as INVALID_ARGUMENT};
+@@ -38,6 +38,7 @@ pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_IN
  /// The window events of a process with no event loop of its own, on its main thread (kick::clap::runWindowEvents).
+ pub use library::NOT_LOADED;
  pub use window::run_events as run_window_events;
 +pub use window::{set_provider as set_window_provider, Provider as WindowProvider};
  use host::*;
  use std::cell::RefCell;
  use std::ffi::{c_char, c_int, c_void, CStr, CString};
 diff --git a/third_party/oscairn/core/clap-host/rust/src/library.rs b/third_party/oscairn/core/clap-host/rust/src/library.rs
-index a968c10..c6f05e0 100644
+index 2b7a026..07c9be9 100644
 --- a/third_party/oscairn/core/clap-host/rust/src/library.rs
 +++ b/third_party/oscairn/core/clap-host/rust/src/library.rs
-@@ -125,6 +125,7 @@ fn executable(path: &Path) -> PathBuf {
+@@ -128,6 +128,7 @@ pub const NOT_LOADED: &str = "Cannot load a compatible native CLAP binary";
  impl Library {
      fn open(source: &str) -> Result<Library, String> {
          let cpath = CString::new(source).map_err(|e| e.to_string())?;

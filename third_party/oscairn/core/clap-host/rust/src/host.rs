@@ -202,7 +202,7 @@ pub struct H(NonNull<Host>);
 impl H {
     /// # Safety
     /// host is a live Host (Host::create's, not yet freed), and this thread keeps to the groups on Host for as long as it
-    /// uses this H and its copies: clap_host.h names the thread of each C call, CLAP the thread of each callback.
+    /// uses this H and its copies: each call's own comment names its thread, CLAP the thread of each callback.
     pub unsafe fn new(host: *mut Host) -> H {
         // SAFETY: the caller's: live, so not null.
         H(unsafe { NonNull::new_unchecked(host) })
@@ -633,7 +633,7 @@ fn no_buffer() -> clap_audio_buffer {
 
 pub type R<T> = Result<T, String>;
 
-/// A failure as clap_host.h passes it: the kind of C++ exception the reference throws, and its message.
+/// A failure as a caller gets it: the kind of C++ exception the reference throws, and its message.
 pub struct Failure {
     pub kind: u32,
     pub message: String,
@@ -1013,7 +1013,7 @@ pub fn resolve_store_asset_hashed(
     }
     let Some(resolve) = assets.resolve else { return Err("this host has no sound asset store".into()) };
     let (mut out, mut message) = (vec![0 as c_char; 4096], vec![0 as c_char; 1024]);
-    // SAFETY: the store's table (clap_host.h) with buffers of the sizes given.
+    // SAFETY: the store's table, with buffers of the sizes given.
     let ok = unsafe { resolve(assets.context, &mut r, out.as_mut_ptr(), out.len() as u32, message.as_mut_ptr(), message.len() as u32) };
     let text = |b: &[c_char]| {
         // SAFETY: NUL-terminated by the store, or still all zero.
@@ -1022,7 +1022,7 @@ pub fn resolve_store_asset_hashed(
     if ok { Ok((text(&out), field(&r.sha256).to_string_lossy().into_owned())) } else { Err(text(&message)) }
 }
 
-// oscairn.assets: the thread and the plugin's arguments checked here, the rest the resolver's (clap_host.h's table).
+// oscairn.assets: the thread and the plugin's arguments checked here, the rest the resolver's (oscairn_clap_assets).
 unsafe extern "C" fn resolve_asset(
     h: *const clap_host,
     r: *mut oscairn_asset_ref_t,
@@ -1034,7 +1034,7 @@ unsafe extern "C" fn resolve_asset(
     // SAFETY: as is_main.
     let s = unsafe { me(h) };
     if !is_main_of(&s) {
-        // SAFETY: the plugin's buffers, of the sizes it gives (and so below); the resolver's table is complete (clap_host.h).
+        // SAFETY: the plugin's buffers, of the sizes it gives (and so below); the resolver's table is complete.
         return unsafe { report(message, size, "assets resolve on the main thread only") };
     }
     if r.is_null() || path.is_null() || capacity == 0 {
@@ -1148,7 +1148,7 @@ unsafe extern "C" fn item_count(h: *const clap_host, type_: *const c_char, max_v
         // SAFETY: the plugin's string, read at most 129 bytes: one longer than an ID may be is refused.
         Some(crate::bindings::oscairn_clap_assets { items: Some(items), items_context, .. }) if !type_.is_null() && (1..=128).contains(&unsafe { strnlen(type_, 129) }) => {
             let mut out = vec![oscairn_item_t::default(); OSCAIRN_ITEMS_MAX as usize];
-            // SAFETY: the embedder's table (clap_host.h), the buffer of the capacity given.
+            // SAFETY: the embedder's table, the buffer of the capacity given.
             let n = unsafe { items(items_context, type_, max_version, out.as_mut_ptr(), OSCAIRN_ITEMS_MAX) }.min(OSCAIRN_ITEMS_MAX);
             out.truncate(n as usize);
             out.shrink_to_fit();
@@ -1189,6 +1189,9 @@ unsafe fn strnlen(p: *const c_char, most: usize) -> usize {
 unsafe extern "C" fn preset_error(h: *const clap_host, _: u32, _: *const c_char, _: *const c_char, _: i32, message: *const c_char) {
     // SAFETY: as is_main; the message the plugin's NUL-terminated string, or null.
     let (s, why) = unsafe { (me(h), (!message.is_null()).then(|| CStr::from_ptr(message))) };
+    if !is_main_of(&s) {
+        return; // message is the main thread's own
+    }
     s.message.set(match why {
         None => "Preset not loaded".into(),
         Some(why) => format!("Preset not loaded: {}", why.to_string_lossy()),
@@ -1196,7 +1199,10 @@ unsafe extern "C" fn preset_error(h: *const clap_host, _: u32, _: *const c_char,
 }
 unsafe extern "C" fn preset_loaded(h: *const clap_host, _: u32, _: *const c_char, _: *const c_char) {
     // SAFETY: as is_main.
-    unsafe { me(h) }.message.with(String::clear)
+    let s = unsafe { me(h) };
+    if is_main_of(&s) {
+        s.message.with(String::clear)
+    }
 }
 unsafe extern "C" fn gui_hints_changed(h: *const clap_host) {
     // SAFETY: as is_main.
@@ -1777,19 +1783,23 @@ pub fn initialize(s: H, rate: f64, frames: u32) -> R<()> {
     s.activate_while_processing.set(while_processing);
     s.applied_told.set(false);
     find_gui(s);
-    // Initialized and not yet processing, on the main thread, as clap.render asks.
-    if let Some(r) = p.ext::<clap_plugin_render>(CLAP_EXT_RENDER) {
-        if let Some(set) = r.set {
-            let hard = r.has_hard_realtime_requirement.is_some_and(|f| p.call(f, ()));
-            p.call(set, (if s.offline.get() && !hard { CLAP_RENDER_OFFLINE } else { CLAP_RENDER_REALTIME },));
-        }
-    }
+    tell_render_mode(s);
     s.sample_rate.set(rate);
     s.max_frames.set(frames);
     activate(s)?;
     s.loaded.store(true, SeqCst);
     s.dirty.store(false, SeqCst);
     Ok(())
+}
+
+/// Its clap.render mode, told while the plugin does not process, on the main thread. False: it has none.
+fn tell_render_mode(s: H) -> bool {
+    let p = s.live();
+    let Some(r) = p.ext::<clap_plugin_render>(CLAP_EXT_RENDER) else { return false };
+    let Some(set) = r.set else { return false };
+    let hard = r.has_hard_realtime_requirement.is_some_and(|f| p.call(f, ()));
+    p.call(set, (if s.offline.get() && !hard { CLAP_RENDER_OFFLINE } else { CLAP_RENDER_REALTIME },));
+    true
 }
 
 /// The APIs a plugin may float its own window with here, the best first: on Linux X11, and Wayland in a Wayland session
@@ -1813,6 +1823,19 @@ fn find_gui(s: H) {
     s.gui.set(ext(&s, CLAP_EXT_GUI));
     s.gui_api.set(null());
     s.gui_floating.set(false);
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn pthread_main_np() -> std::ffi::c_int;
+        }
+        // AppKit ends a process that uses it off its first thread. In a DAW that is not this one (RFC 0047): a plugin there
+        // has a window only in a worker process.
+        // SAFETY: only asks.
+        if unsafe { pthread_main_np() } == 0 {
+            s.gui.set(null());
+            return;
+        }
+    }
     let Some(g) = s.gui.get() else { return };
     if g.is_api_supported.is_none() || g.create.is_none() || g.destroy.is_none() || g.show.is_none() || g.hide.is_none() {
         s.gui.set(null());
@@ -2762,13 +2785,7 @@ fn service_inner(s: H) -> R<()> {
         deactivate(s);
         activate(s)?;
     } else if flags & CLAP_PARAM_RESCAN_VALUES != 0 {
-        let get = s.params.get().expect("a plugin asking for a rescan of values has the params table").get_value;
-        for i in 0..s.param_info.with(|v| v.len()) {
-            let mut value = 0.0;
-            if p.call(get, (s.param_info.with(|v| v[i].id), &mut value)) && value.is_finite() {
-                s.param_values.with(|v| f64_store(&v[i], value));
-            }
-        }
+        read_values(&s); // nothing for a plugin that asks for it without the params table
         s.value_rescans.fetch_add(1, Release);
     }
     // While the plugin is processing, process() performs requested flushes on the audio thread. Otherwise flush here,
@@ -2983,10 +3000,27 @@ pub fn reconfigure(s: H, rate: f64, frames: u32) -> bool {
     if !main(&s) || !s.loaded.load(SeqCst) {
         return false;
     }
+    reactivate(s, || {
+        s.sample_rate.set(rate);
+        s.max_frames.set(frames);
+    })
+}
+/// Offline rendering or real time (clap.render), as `load` has it, for a plugin that plays: one that has the modes is
+/// activated again in the new one, its voices cut. The main thread's.
+pub fn set_offline(s: H, offline: bool) -> bool {
+    if !main(&s) || !s.loaded.load(SeqCst) {
+        return false;
+    }
+    if s.offline.replace(offline) == offline || s.live().ext::<clap_plugin_render>(CLAP_EXT_RENDER).is_none() {
+        return true;
+    }
+    reactivate(s, || _ = tell_render_mode(s))
+}
+/// `change` between a deactivation and an activation.
+fn reactivate(s: H, change: impl FnOnce()) -> bool {
     let _gate = Gate::new(&s.gate);
     deactivate(s);
-    s.sample_rate.set(rate);
-    s.max_frames.set(frames);
+    change();
     match activate(s) {
         Ok(()) => {
             s.failed.store(false, SeqCst);
@@ -3634,5 +3668,31 @@ mod asset_reference_tests {
             assert!(result.is_err(), "NUL reached the store: {result:?}");
         }
         assert!(resolve_store_asset(&assets, "", "ok/path", "").is_ok());
+    }
+}
+#[cfg(test)]
+mod preset_tests {
+    use super::*;
+
+    // A plugin that says how a preset load went from a thread of its own (against CLAP) does not touch the main thread's message.
+    #[test]
+    fn a_preset_answer_from_another_thread_is_dropped() {
+        let s = Host::create();
+        assert!(main(&s));
+        let h = std::ptr::addr_of!(s.host) as usize;
+        let say = move |error: bool| {
+            let h = h as *const clap_host;
+            // SAFETY: the host made above, freed after the last call.
+            unsafe { if error { preset_error(h, 0, null(), null(), 0, c"no such file".as_ptr()) } else { preset_loaded(h, 0, null(), null()) } }
+        };
+        std::thread::spawn(move || say(true)).join().unwrap();
+        assert_eq!(s.message.with(|m| m.clone()), "");
+        say(true);
+        std::thread::spawn(move || say(false)).join().unwrap();
+        assert_eq!(s.message.with(|m| m.clone()), "Preset not loaded: no such file");
+        say(false);
+        assert_eq!(s.message.with(|m| m.clone()), "");
+        // SAFETY: Host::create's, its last use.
+        drop(unsafe { Box::from_raw(s.ptr()) });
     }
 }

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The plugin search paths the C++ `oscairn::pluginSearchPaths` (core/plugin-host/src/discovery.cpp)
-//! assembles: the CLAP host's own default paths, then the LV2 folders for the user and the system, then
-//! `LV2_PATH`'s entries. The C++ stays in use; this is the Rust port, held to it by
-//! tests/plugin_discovery.rs (the C++ oracle is core/plugin-host/tests/discovery_oracle.cpp).
+//! The plugin search paths: the CLAP host's own default paths, then the LV2 folders for the user and the system, then
+//! `LV2_PATH`'s entries. tests/plugin_discovery.rs holds them to what the C++ they replaced answered.
 use std::path::PathBuf;
 
 /// The folders to look for plugins in, in order: `default_search_paths`' (CLAP_PATH, `~/.clap`, the

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! A CLAP plugin loaded in this process, for Rust callers (the plugin worker, core/engine/rust/src/worker): what
-//! plugin_host.cpp's ClapHost does over clap_host.h's rust_clap_* calls, as direct calls into the host, its C++
-//! exceptions as Failures of the same kind and message.
+//! the deleted plugin_host.cpp's ClapHost did, its C++ exceptions as Failures of the same kind and message.
 use crate::bindings::oscairn_clap_assets;
 use crate::discovery;
 use crate::event::Event;
@@ -28,10 +27,10 @@ pub fn note_plugin_load() {
 /// One plugin instance and its host, freed when dropped (rust_clap_free); or a stand-in for one that is not here.
 pub struct Instance(H, Option<Box<StandIn>>);
 
-// SAFETY: the host's threads are its own to keep (clap_host.h): its main thread is the first to make a control call, the
+// SAFETY: the host's threads are its own to keep: its main thread is the first to make a control call, the
 // audio thread the one calling process; an Instance moves to the thread that keeps it, as ClapHost's pointer does.
 unsafe impl Send for Instance {}
-// SAFETY: as above; each method is the rust_clap_* call it names, on the thread clap_host.h names for it.
+// SAFETY: as above; each method is the rust_clap_* call it names, on that call's thread.
 unsafe impl Sync for Instance {}
 
 /// A plugin that is not here (unavailable_plugin.h, RFC 0006): not installed, another version, or one that refused its
@@ -247,6 +246,13 @@ impl Instance {
     pub fn prepares_snapshots(&self) -> bool {
         !self.0.sound_snapshots.is_null()
     }
+    /// clap.render: None when the plugin offers none to set; else whether it has a hard real-time requirement.
+    pub fn render_requirement(&self) -> Option<bool> {
+        let p = self.0.live();
+        let r = p.ext::<clap_sys::ext::render::clap_plugin_render>(clap_sys::ext::render::CLAP_EXT_RENDER)?;
+        r.set?;
+        Some(r.has_hard_realtime_requirement.is_some_and(|f| p.call(f, ())))
+    }
     /// Loaded for offline rendering (clap.render's mode).
     pub fn offline(&self) -> bool {
         self.0.offline.get()
@@ -299,6 +305,15 @@ impl Instance {
         }
         let h = self.h();
         if reconfigure(h, rate, frames) {
+            Ok(())
+        } else {
+            Err(Failure::runtime(h.message.with(|m| m.clone())))
+        }
+    }
+    /// Offline rendering or real time from now on (host::set_offline).
+    pub fn set_offline(&self, offline: bool) -> Result<(), Failure> {
+        let h = self.h();
+        if self.1.is_some() || set_offline(h, offline) {
             Ok(())
         } else {
             Err(Failure::runtime(h.message.with(|m| m.clone())))

@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The CLAP host in Rust: core/plugin-host/src/clap_host.h's rust_clap_* functions, with the behavior of the C++ host
-//! it replaced (kick::clap::Host, deleted), which core/engine/tests/clap_host_rust.cpp replays from recorded vectors.
+//! The CLAP host in Rust, with the behavior of the C++ host it replaced (kick::clap::Host, deleted).
 
-#[rustfmt::skip] // generated (core/engine/rust/bindgen), checked by clap_host_h_unchanged
-mod bindings;
+/// `eprintln!` for every crate the engine is made of (`#[macro_use(eprintln)]` in each): std's panics once the log reader its stderr
+/// is a pipe to (RFC 0038) is gone, and the engine plays on then.
+#[macro_export]
+macro_rules! eprintln {
+    ($($line:tt)*) => {{
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{}\n", format_args!($($line)*)).as_bytes());
+    }};
+}
+
+#[rustfmt::skip]
+pub mod bindings; // the C ABI's types
 pub mod discovery;
 pub mod event;
+pub mod hardware_service;
 mod host;
 mod instance;
 pub mod isolated;
@@ -14,6 +23,8 @@ pub mod plugin_discovery;
 pub mod services;
 mod more;
 mod queue;
+#[cfg(target_os = "linux")]
+mod sandbox;
 /// StateFiles.h's bundle, published whole, and std::filesystem's error text, for the control layer's saves too.
 pub mod state;
 mod window;
@@ -25,6 +36,7 @@ pub use instance::{general, note_plugin_load, plugin_instances_loaded, precise, 
 /// For Rust callers of Instance: the asset table a plugin resolves through, and the failure kind that is a bad argument.
 pub use bindings::{oscairn_clap_assets, oscairn_clap_statistics, OSCAIRN_CLAP_INVALID_ARGUMENT as INVALID_ARGUMENT};
 /// The window events of a process with no event loop of its own, on its main thread (kick::clap::runWindowEvents).
+pub use library::NOT_LOADED;
 pub use window::run_events as run_window_events;
 pub use window::{set_provider as set_window_provider, Provider as WindowProvider};
 use host::*;
@@ -66,7 +78,7 @@ unsafe fn arg<'a>(p: *const c_char) -> &'a str {
     unsafe { CStr::from_ptr(p) }.to_str().unwrap_or_default()
 }
 
-/// What loading a CLAP plugin in this process did (clap_host_cpp.cpp's cpp_clap_new): its host, else why not.
+/// What loading a CLAP plugin in this process did: its host, else why not.
 fn load_plugin(path: String, id: &CStr, rate: f64, frames: u32, offline: bool, memory_room: u64, assets: Option<oscairn_clap_assets>) -> Result<H, host::Failure> {
     let scan = discovery::inspect(std::path::Path::new(&path), false, None);
     let wanted = id.to_string_lossy();
@@ -118,12 +130,12 @@ fn load(s: H, path: &str, id: &CStr, rate: f64, frames: u32) -> bool {
     s.failed.store(true, SeqCst);
     false
 }
-/// clap_host.h's functions, one table: `fn` takes a live host first (made an H here), `raw fn` its arguments as given.
+/// The host as C functions (tests/hardware_plugin.rs), one table: `fn` takes a live host first (made an H here), `raw fn` its arguments as given.
 macro_rules! exports {
     () => {};
     (fn $name:ident($h:ident $(, $a:ident: $t:ty)*) -> $r:ty $body:block $($rest:tt)*) => {
         /// # Safety
-        /// host is a live rust_clap_new host, on the thread clap_host.h names for this call; pointers as it says.
+        /// host is a live rust_clap_new host, on the thread the call belongs to (its main one, or its audio thread for blocks); pointers live for the call.
         #[no_mangle]
         pub unsafe extern "C" fn $name($h: *mut Host $(, $a: $t)*) -> $r {
             // SAFETY: the caller's.
@@ -134,7 +146,7 @@ macro_rules! exports {
     };
     (raw fn $name:ident($($a:ident: $t:ty),*) -> $r:ty $body:block $($rest:tt)*) => {
         /// # Safety
-        /// The arguments as clap_host.h says.
+        /// Pointers live for the call, strings NUL-terminated.
         #[no_mangle]
         pub unsafe extern "C" fn $name($($a: $t),*) -> $r $body
         exports!($($rest)*);
@@ -148,18 +160,13 @@ exports! {
                 // SAFETY: the caller's.
                 unsafe { *kind = f.0 };
             }
-            f.1.as_ptr() // lives in this thread's slot until its next failure, as clap_host.h says
+            f.1.as_ptr() // lives in this thread's slot until its next failure
         })
     }
     raw fn rust_clap_new(path: *const c_char, id: *const c_char, rate: f64, frames: u32, offline: bool, memory_room: u64) -> *mut Host {
         // SAFETY: the caller's NUL-terminated strings.
         let (path, id) = unsafe { (CStr::from_ptr(path).to_string_lossy().into_owned(), CStr::from_ptr(id)) };
         load_plugin(path, id, rate, frames, offline, memory_room, None).map_or_else(|e| fail_with(e, null_mut()), H::ptr)
-    }
-    raw fn rust_clap_new_with_assets(path: *const c_char, id: *const c_char, rate: f64, frames: u32, offline: bool, memory_room: u64, assets: *const oscairn_clap_assets) -> *mut Host {
-        // SAFETY: the caller's NUL-terminated strings and optional asset table (copied).
-        let (path, id, assets) = unsafe { (CStr::from_ptr(path).to_string_lossy().into_owned(), CStr::from_ptr(id), assets.as_ref().copied()) };
-        load_plugin(path, id, rate, frames, offline, memory_room, assets).map_or_else(|e| fail_with(e, null_mut()), H::ptr)
     }
     raw fn rust_clap_free(host: *mut Host) -> () {
         if host.is_null() {
@@ -168,7 +175,7 @@ exports! {
         // SAFETY: the caller's: rust_clap_new's, freed once, on its main thread.
         free(unsafe { H::new(host) });
     }
-    // The rest, one by one: each the C++ reference's call (clap_host_cpp.cpp) on this host.
+    // The rest, one by one: each the recorded C++ call on this host.
     fn rust_clap_revision(h) -> u64 { h.metadata_version.get() }
     fn rust_clap_note_input_ports(h) -> u32 { h.note_inputs.with(|v| v.len()) as u32 }
     fn rust_clap_note_output_ports(h) -> u32 { h.note_outputs.with(|v| v.len()) as u32 }
@@ -187,7 +194,6 @@ exports! {
     fn rust_clap_reconfigure(h, rate: f64, frames: u32) -> bool {
         if reconfigure(h, rate, frames) { true } else { failed(h.message.with(|m| m.clone()), false) }
     }
-    fn rust_clap_set_memory_room(h, bytes: u64) -> () { h.memory_room.set(bytes) }
     fn rust_clap_set_active_outputs(h, ports: u64) -> () { set_active_outputs(&h, ports) }
     fn rust_clap_set_assets(h, assets: *const oscairn_clap_assets) -> () {
         // SAFETY: the caller's: null or a table, copied.
@@ -273,7 +279,7 @@ exports! {
     fn rust_clap_wants_events(h) -> u32 { wants_events(&h) }
     fn rust_clap_process(h, inputs: *const *const f32, ni: u32, outputs: *const *mut f32, no: u32, frames: u32,
                          events: *const event::Event, count: u32, transport: *const clap_sys::events::clap_event_transport) -> bool {
-        // SAFETY: the caller's: its audio thread, buffers and events as clap_host.h says.
+        // SAFETY: the caller's: its audio thread, buffers and events live for the call.
         unsafe { process(h, inputs, ni, outputs, no, frames, events, count, transport) }
     }
     fn rust_clap_output_events(h, count: *mut u32) -> *const event::Event {
@@ -373,7 +379,7 @@ exports! {
             }
         });
     }
-    // The control calls of the rest of the host (more.rs), each as clap_host_cpp.cpp's.
+    // The control calls of the rest of the host (more.rs).
     fn rust_clap_save_state(h, directory: *const c_char) -> bool {
         // SAFETY: the caller's NUL-terminated path.
         more::save_state_files(h, unsafe { arg(directory) }).map_or_else(|e| fail_with(e, false), |()| true)
@@ -393,34 +399,6 @@ exports! {
         // SAFETY: the caller's callback, given values alive for the call.
         for (l, p, s, o) in &all { unsafe { each.unwrap()(context, &oscairn_clap_asset { library: l.as_ptr(), path: p.as_ptr(), sha256: s.as_ptr(), optional: *o }) } }
         true
-    }
-    fn rust_clap_has_item_choice(h) -> bool { h.item_choice().is_some() }
-    fn rust_clap_set_item(h, picker: *const c_char, type_: *const c_char, item: *const oscairn_clap_sys::oscairn_item_t) -> bool {
-        // SAFETY: the caller's NUL-terminated strings and optional item.
-        let (picker, type_, item) = unsafe { (arg(picker), arg(type_), item.as_ref()) };
-        more::set_item(&h, picker, type_, item).map_or_else(|e| fail_with(e, false), |()| true)
-    }
-    fn rust_clap_get_item(h, picker: *const c_char, id: *mut c_char, sha256: *mut c_char) -> c_int {
-        if id.is_null() || sha256.is_null() { return fail_with(crate::host::Failure::invalid("Null output buffer"), -1) }
-        // SAFETY: the caller's NUL-terminated picker, and 65-byte writable id and sha256 buffers.
-        let picker = unsafe { arg(picker) };
-        match more::get_item(&h, picker) {
-            Ok(Some((i, s))) => {
-                let copy = |dst: *mut c_char, src: &str| {
-                    let n = src.len().min(64);
-                    // SAFETY: dst is a 65-byte writable buffer checked non-null above.
-                    unsafe {
-                        std::ptr::copy_nonoverlapping(src.as_ptr().cast::<c_char>(), dst, n);
-                        *dst.add(n) = 0;
-                    }
-                };
-                copy(id, &i);
-                copy(sha256, &s);
-                1
-            }
-            Ok(None) => 0,
-            Err(e) => fail_with(e, -1),
-        }
     }
     fn rust_clap_widget_feed(h, name: *const c_char, known: *const u32, revision: *mut u32, values: *mut f32, count: *mut u32) -> c_int {
         // SAFETY: the caller's NUL-terminated name, and its revision or null.
@@ -469,27 +447,14 @@ exports! {
         for v in more::sound_values(&h, id) { unsafe { each.unwrap()(context, &v) } }
         true
     }
-    // An effect context made from a loaded instance (cpp_clap_effect_context).
+    // An effect context made from a loaded instance.
     fn rust_clap_effect_context(h) -> *mut Host {
         match more::effect_context(h) { Ok(context) => context.ptr(), Err(e) => fail_with(e, null_mut()) }
     }
 }
 
-/// kick::clap::runWindowEvents: the window events of a plugin worker or the engine, on its main thread.
-#[no_mangle]
-pub extern "C" fn rust_clap_run_window_events(descriptor: c_int, milliseconds: c_int) -> bool {
-    window::run_events(descriptor, milliseconds)
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn clap_host_h_unchanged() {
-        // Carriage returns left out: a Windows checkout may end the header's lines with them.
-        let fnv = |b: &[u8]| b.iter().filter(|&&b| b != b'\r').fold(0xcbf29ce484222325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3));
-        let now = [fnv(include_bytes!("../../../plugin-host/src/clap_host.h"))];
-        assert_eq!(now, crate::bindings::MADE_FROM, "clap_host.h changed: regenerate src/bindings.rs with core/engine/rust/bindgen");
-    }
     /// The vendored oscairn-clap-sys was generated from oscairn-clap's headers as core/clap-ext holds them.
     #[test]
     fn extension_headers_unchanged() {
@@ -501,35 +466,6 @@ mod tests {
             fnv, 0x29c2_58a5_e6bd_ae0a,
             "core/clap-ext/include/oscairn-clap changed: re-vendor oscairn-clap-sys (vendor/README.md) and update this hash"
         );
-    }
-    /// The host's limits and event spaces are this crate's; Host.h, where the engine and the worker read them in C++,
-    /// must say the same.
-    #[test]
-    fn host_h_limits_are_the_hosts() {
-        let h = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugin-host/include/kick_clap/Host.h")).unwrap();
-        let value = |name: &str| {
-            let line = h.lines().find(|l| l.contains(&format!(" {name} = "))).unwrap_or_else(|| panic!("Host.h has no {name}"));
-            line.split(" = ").nth(1).unwrap().split(';').next().unwrap().trim().to_owned()
-        };
-        use crate::{event::*, host::*};
-        let ours = [
-            ("maxEvents", MAX_EVENTS.to_string()),
-            ("maxAudioChannels", MAX_AUDIO_CHANNELS.to_string()),
-            ("maxBlockEvents", MAX_BLOCK_EVENTS.to_string()),
-            ("maxProcessEvents", "2 * maxBlockEvents + 1 + 32".to_owned()),
-            ("paramTargetSpace", PARAM_TARGET_SPACE.to_string()),
-            ("beatSpace", BEAT_SPACE.to_string()),
-            ("harmonySpace", HARMONY_SPACE.to_string()),
-            ("maxStateBytes", "64 * 1024 * 1024".to_owned()),
-            ("maxPatchBytes", "1024 * 1024".to_owned()),
-            ("maxMessage", "64 * 1024".to_owned()),
-            ("maxBlock", "256 * 1024".to_owned()),
-        ];
-        for (name, expected) in ours {
-            assert_eq!(value(name), expected, "Host.h's {name}");
-        }
-        assert_eq!(MAX_PROCESS_EVENTS, 2 * MAX_BLOCK_EVENTS + 1 + 32);
-        assert_eq!((crate::more::MAX_STATE_BYTES, crate::more::MAX_PATCH_BYTES, MAX_SYSEX, SYSEX_BLOCK), (64 << 20, 1 << 20, 64 << 10, 256 << 10));
     }
     /// The CLAP version the host announces is the vendored headers' (clap-sys 0.5.0's own is older).
     #[test]

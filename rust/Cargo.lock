@@ -20,6 +20,7 @@ version = "0.1.0"
 dependencies = [
  "clap-sys",
  "oscairn-clap-sys",
+ "oscairn-hardware-timeline",
 ]
 
 [[package]]
@@ -28,3 +29,7 @@ version = "0.1.0"
 dependencies = [
  "clap-sys",
 ]
+
+[[package]]
+name = "oscairn-hardware-timeline"
+version = "0.1.0"

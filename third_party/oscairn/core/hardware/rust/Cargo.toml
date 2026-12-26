@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The event timeline, capability reader and hardware service (core/hardware), ported from C++ in #23 stage 9.
+# A member of the core workspace so Rust callers use it directly, with one lock and no dependencies.
+[package]
+name = "oscairn-hardware-timeline"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

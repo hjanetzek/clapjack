@@ -122,6 +122,9 @@ fn executable(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+/// How the error of a file that does not load as a plugin begins.
+pub const NOT_LOADED: &str = "Cannot load a compatible native CLAP binary";
+
 impl Library {
     fn open(source: &str) -> Result<Library, String> {
         let cpath = CString::new(source).map_err(|e| e.to_string())?;
@@ -136,7 +139,7 @@ impl Library {
                 clap_version_is_compatible((*entry).clap_version) && (*entry).init.is_some() && (*entry).deinit.is_some() && (*entry).get_factory.is_some()
             };
         if !usable {
-            return Err(format!("Cannot load a compatible native CLAP binary: {source}"));
+            return Err(format!("{NOT_LOADED}: {source}"));
         }
         // SAFETY: checked above.
         if !unsafe { ((*entry).init.unwrap())(library.cpath.as_ptr()) } {

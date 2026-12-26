@@ -265,38 +265,6 @@ impl SysexPool {
     }
 }
 
-// For the engine and the worker in C++: Host.h's Event, SysexPool and TransportWatch call these.
-/// # Safety
-/// As `valid`.
-#[no_mangle]
-pub unsafe extern "C" fn rust_clap_event_valid(h: *const clap_event_header) -> bool {
-    // SAFETY: the caller's.
-    unsafe { valid(h) }
-}
-#[no_mangle]
-pub extern "C" fn rust_clap_event_clear_padding(e: &mut Event) {
-    e.clear_padding();
-}
-#[no_mangle]
-pub extern "C" fn rust_clap_event_midi(e: &mut Event, status: u8, a: u8, b: u8, frame: u32, port: u16) {
-    *e = Event::midi(status, a, b, frame, port);
-}
-#[no_mangle]
-pub extern "C" fn rust_clap_event_note(e: &mut Event, on: bool, key: i32, velocity: f64, frame: u32, channel: i32, port: i32, note_id: i32) {
-    *e = Event::note(on, key, velocity, frame, channel, port, note_id);
-}
-#[no_mangle]
-pub extern "C" fn rust_clap_sysex_hold(pool: &mut SysexPool, e: &mut Event) -> bool {
-    pool.hold(e)
-}
-/// # Safety
-/// `current` null or a transport.
-#[no_mangle]
-pub unsafe extern "C" fn rust_clap_transport_changed(watch: &mut crate::host::TransportWatch, current: *const clap_event_transport, frames: u32, rate: f64) -> bool {
-    // SAFETY: the caller's.
-    watch.changed(unsafe { current.as_ref() }, frames, rate)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
